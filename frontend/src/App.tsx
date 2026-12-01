@@ -17,6 +17,8 @@ import AttendanceManagement from "./pages/teachers/teacher/AttendanceManagement"
 import FeeManagement from "./pages/teachers/teacher/FeeManagement";
 import ExamAssignmentManagement from "./pages/teachers/teacher/ExamAssignmentManagement";
 
+import TeacherManagement from "./pages/teachers/TeacherManagement";
+
 function App() {
   return (
     <BrowserRouter>
@@ -33,6 +35,12 @@ function App() {
           <Route path="results" element={<StudentResults />} />
         </Route>
 
+        {/* Admin Teacher Management Route */}
+        <Route
+          path="/admin/teachers/*"
+          element={<TeacherManagement />}
+        />
+
         {/* Teacher Routes */}
         <Route path="/teacher" element={<TeacherDashboard />}>
           <Route index element={<TeacherHome />} />
@@ -41,7 +49,6 @@ function App() {
           <Route path="fees" element={<FeeManagement />} />
           <Route path="exams" element={<ExamAssignmentManagement />} />
           <Route path="notices" element={<Notices />} />
-          
         </Route>
       </Routes>
     </BrowserRouter>

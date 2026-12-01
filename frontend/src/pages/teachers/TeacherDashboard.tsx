@@ -7,7 +7,6 @@ import {
   Wallet,
   ClipboardList,
   Megaphone,
-  UserRound,
   LogOut,
 } from "lucide-react";
 
