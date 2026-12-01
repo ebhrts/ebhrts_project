@@ -1,12 +1,11 @@
-
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import StudentDashboard from "./pages/students/StudentDashboard";
 import StudentHome from "./pages/students/StudentHome";
 import StudentNotices from "./pages/students/StudentNotices";
 import StudentTimetable from "./pages/students/StudentTimeTable";
-import StudentAttendance from "./pages/students/StudentAttendance";
-import StudentFees from "./pages/fees/Student-fees";
+import StudentAttendance from "./pages/attendance/StudentAttendance";
+import StudentFees from "./pages/students/StudentFees";
 import StudentResults from "./pages/students/StudentResults";
 
 import TeacherDashboard from "./pages/teachers/TeacherDashboard";
@@ -41,7 +40,6 @@ function App() {
           <Route path="fees" element={<FeeManagement />} />
           <Route path="exams" element={<ExamAssignmentManagement />} />
           <Route path="notices" element={<Notices />} />
-          
         </Route>
       </Routes>
     </BrowserRouter>
