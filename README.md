@@ -19,7 +19,7 @@ A collaborative School Management System developed using React, TypeScript, Spri
 6. Fee Structure & Invoicing
 7. Exams, Marks & Report Cards
 8. Timetable & Scheduling
-9. Notice Board & Parent Portal
+9. Notice Board
 
 ## Project Structure
 
