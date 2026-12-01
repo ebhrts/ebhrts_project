@@ -30,6 +30,18 @@ const StudentDashboard = lazy(() => import('./pages/students/StudentDashboard'))
 const TeacherDashboard = lazy(() => import('./pages/teachers/TeacherDashboard'));
 const TeacherManagement = lazy(() => import('./pages/teachers/TeacherManagement'));
 
+import MainLayout from './components/layout/MainLayout';
+import { Dashboard as AdminDashboard } from './pages/dashboard/Dashboard';
+import { AdmissionForm } from './pages/admins/AdmissionForm';
+import { AdmissionManagement } from './pages/admins/AdmissionManagement';
+import { AdminDetails } from './pages/admins/AdminDetails';
+import { FeesManagement } from './pages/fees/FeesManagement';
+import { Attendance } from './pages/attendance/Attendance';
+import { TimeTable } from './pages/timetable/TimeTable';
+import { ExamResult } from './pages/exams/ExamResult';
+import StudentProfile from './pages/students/StudentProfile';
+import StudentDirectory from './pages/students/StudentDirectory';
+
 export const App: React.FC = () => {
   const [notices, setNotices] = useState<Notice[]>([]);
 
@@ -119,11 +131,20 @@ export const App: React.FC = () => {
           </Route>
 
           {/* 5. Admin Routes */}
-          <Route
-            path="/admin"
-            element={<div className="p-8 text-2xl font-bold">Admin Dashboard</div>}
-          />
-          <Route path="/admin/teachers/*" element={<TeacherManagement />} />
+          <Route path="/admin" element={<MainLayout />}>
+            <Route index element={<AdminDashboard />} />
+            <Route path="admission-form" element={<AdmissionForm />} />
+            <Route path="admissions" element={<AdmissionManagement />} />
+            <Route path="details" element={<AdminDetails />} />
+            <Route path="teachers/*" element={<TeacherManagement />} />
+            <Route path="fees" element={<FeesManagement />} />
+            <Route path="attendance" element={<Attendance />} />
+            <Route path="timetable" element={<TimeTable />} />
+            <Route path="exam-result" element={<ExamResult />} />
+            <Route path="notice-board" element={<NoticeBoard notices={notices} />} />
+            <Route path="students" element={<StudentDirectory />} />
+            <Route path="students/:id" element={<StudentProfile />} />
+          </Route>
           <Route
             path="/notices/create"
             element={
