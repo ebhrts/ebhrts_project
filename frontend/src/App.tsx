@@ -5,7 +5,8 @@ import StudentDashboard from "./pages/students/StudentDashboard";
 import StudentHome from "./pages/students/StudentHome";
 import StudentNotices from "./pages/students/StudentNotices";
 import StudentTimetable from "./pages/students/StudentTimeTable";
-import StudentAttendance from "./pages/students/StudentAttendance";
+//import StudentAttendance from "./pages/students/StudentAttendance";
+import StudentAttendance from "./pages/attendance/StudentAttendance";
 import StudentFees from "./pages/students/StudentFees";
 import StudentResults from "./pages/students/StudentResults";
 
