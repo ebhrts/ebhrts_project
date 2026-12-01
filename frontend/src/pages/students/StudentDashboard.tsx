@@ -6,11 +6,9 @@ export default function StudentDashboard() {
   return (
     <div className="student-layout">
 
-      {/* Sidebar */}
       <aside className="student-sidebar">
         <h2>Student Portal</h2>
 
-        {/* Navigation links */}
         <nav className="student-nav">
           <Link to="/student">Dashboard</Link>
           <Link to="/student/notices">Notice Board</Link>
@@ -20,7 +18,6 @@ export default function StudentDashboard() {
           <Link to="/student/results">Exam Result</Link>
         </nav>
 
-        {/* Logout button */}
         <button
           className="student-logout"
           onClick={() => alert("Logged out!")}
@@ -29,7 +26,6 @@ export default function StudentDashboard() {
         </button>
       </aside>
 
-      {/* Displays the selected page */}
       <main className="student-main">
         <Outlet />
       </main>
