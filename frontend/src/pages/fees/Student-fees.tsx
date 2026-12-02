@@ -2,12 +2,22 @@
 import { useState } from "react";
 import "./Student-fees.css";
 
+// ======================================================
+// MODULE 1: PAYMENT INTERFACE
+// Purpose: Defines the structure of payment information
+// ======================================================
+
 interface Payment {
   id: number;
   amount: number;
   date: string;
   method: string;
 }
+
+// ======================================================
+// MODULE 2: TERM INTERFACE
+// Purpose: Defines the structure of each fee term
+// ======================================================
 
 interface Term {
   term: number;
@@ -16,11 +26,28 @@ interface Term {
   payments: Payment[];
 }
 
+// ======================================================
+// MAIN COMPONENT: STUDENT FEES MANAGEMENT
+// ======================================================
+
 export default function StudentFees() {
+
+  // ====================================================
+  // MODULE 3: FEE STRUCTURE AND CALCULATION
+  // Purpose: Calculates annual fee and individual term fee
+  // ====================================================
+
   const tuitionFee = 35000;
   const transportFee = 15000;
+
   const totalFee = tuitionFee + transportFee;
   const termAmount = totalFee / 4;
+
+
+  // ====================================================
+  // MODULE 4: TERM INITIALIZATION AND STATE MANAGEMENT
+  // Purpose: Initializes four terms and manages their data
+  // ====================================================
 
   const [terms, setTerms] = useState<Term[]>([
     { term: 1, amount: termAmount, paid: 0, payments: [] },
@@ -29,24 +56,69 @@ export default function StudentFees() {
     { term: 4, amount: termAmount, paid: 0, payments: [] },
   ]);
 
-  const [selectedTerm, setSelectedTerm] = useState<number | null>(null);
-  const [paymentAmount, setPaymentAmount] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("");
-  const [showPaymentOptions, setShowPaymentOptions] = useState(false);
 
-  const totalPaid = terms.reduce((sum, term) => sum + term.paid, 0);
+  // ====================================================
+  // MODULE 5: PAYMENT STATE MANAGEMENT
+  // Purpose: Stores selected term and payment information
+  // ====================================================
+
+  const [selectedTerm, setSelectedTerm] =
+    useState<number | null>(null);
+
+  const [paymentAmount, setPaymentAmount] = useState("");
+
+  const [paymentMethod, setPaymentMethod] = useState("");
+
+  const [showPaymentOptions, setShowPaymentOptions] =
+    useState(false);
+
+
+  // ====================================================
+  // MODULE 6: TOTAL PAID AND TOTAL DUE CALCULATION
+  // Purpose: Calculates total paid and pending fee
+  // ====================================================
+
+  const totalPaid = terms.reduce(
+    (sum, term) => sum + term.paid,
+    0
+  );
+
   const totalDue = totalFee - totalPaid;
+
+
+  // ====================================================
+  // MODULE 7: CURRENCY FORMATTING
+  // Purpose: Formats amounts in Indian number format
+  // ====================================================
 
   const formatMoney = (amount: number) =>
     amount.toLocaleString("en-IN");
+
+
+  // ====================================================
+  // MODULE 8: SELECTED TERM RETRIEVAL
+  // Purpose: Finds the currently selected term details
+  // ====================================================
 
   const selectedTermData = terms.find(
     (term) => term.term === selectedTerm
   );
 
+
+  // ====================================================
+  // MODULE 9: REMAINING DUE CALCULATION
+  // Purpose: Calculates pending amount for selected term
+  // ====================================================
+
   const remainingDue = selectedTermData
     ? selectedTermData.amount - selectedTermData.paid
     : 0;
+
+
+  // ====================================================
+  // MODULE 10: OPEN PAYMENT FUNCTION
+  // Purpose: Opens payment modal for selected term
+  // ====================================================
 
   const openPayment = (termNumber: number) => {
     setSelectedTerm(termNumber);
@@ -55,6 +127,12 @@ export default function StudentFees() {
     setShowPaymentOptions(false);
   };
 
+
+  // ====================================================
+  // MODULE 11: CLOSE PAYMENT FUNCTION
+  // Purpose: Closes modal and resets payment information
+  // ====================================================
+
   const closePayment = () => {
     setSelectedTerm(null);
     setPaymentAmount("");
@@ -62,11 +140,23 @@ export default function StudentFees() {
     setShowPaymentOptions(false);
   };
 
+
+  // ====================================================
+  // MODULE 12: PAYMENT AMOUNT CHANGE
+  // Purpose: Updates entered amount and resets old selection
+  // ====================================================
+
   const handleAmountChange = (value: string) => {
     setPaymentAmount(value);
     setPaymentMethod("");
     setShowPaymentOptions(false);
   };
+
+
+  // ====================================================
+  // MODULE 13: PAYMENT VALIDATION AND PROCEED
+  // Purpose: Validates amount before showing payment options
+  // ====================================================
 
   const handleProceed = () => {
     const amount = Number(paymentAmount);
@@ -84,12 +174,21 @@ export default function StudentFees() {
     setShowPaymentOptions(true);
   };
 
+
+  // ====================================================
+  // MODULE 14: PAYMENT PROCESSING
+  // Purpose: Creates payment record and updates selected term
+  // ====================================================
+
   const handlePayment = () => {
+
+    // Validate selected term and payment method
     if (!selectedTerm || !selectedTermData || !paymentMethod) {
       alert("Please select a payment method.");
       return;
     }
 
+    // Validate payment amount
     const amount = Number(paymentAmount);
 
     if (!amount || amount <= 0 || amount > remainingDue) {
@@ -97,6 +196,7 @@ export default function StudentFees() {
       return;
     }
 
+    // Create new payment record
     const newPayment: Payment = {
       id: Date.now(),
       amount,
@@ -104,6 +204,7 @@ export default function StudentFees() {
       method: paymentMethod,
     };
 
+    // Update only the selected term
     setTerms((previousTerms) =>
       previousTerms.map((term) =>
         term.term === selectedTerm
@@ -118,13 +219,20 @@ export default function StudentFees() {
 
     alert("Payment Successful!");
 
+    // Close modal after payment
     closePayment();
   };
+
+
+  // ====================================================
+  // MODULE 15: MAIN UI AND STUDENT PROFILE
+  // Purpose: Displays page heading and student information
+  // ====================================================
 
   return (
     <div className="fee-module">
 
-      {/* HEADER */}
+      {/* MODULE 15: STUDENT PROFILE AND HEADER */}
 
       <div className="fee-module-header">
         <div>
@@ -143,7 +251,11 @@ export default function StudentFees() {
         </div>
       </div>
 
-      {/* FEE STRUCTURE */}
+
+      {/* =================================================
+          MODULE 16: FEE STRUCTURE DISPLAY
+          Purpose: Displays tuition, transport and annual fee
+      ================================================= */}
 
       <section className="fee-structure">
         <h2>Fee Structure</h2>
@@ -151,6 +263,7 @@ export default function StudentFees() {
         <p>Academic Year 2025 - 2026 | 10th Grade</p>
 
         <div className="fee-types">
+
           <div className="fee-type">
             <span>Tuition Fee</span>
             <strong>₹{formatMoney(tuitionFee)}</strong>
@@ -165,10 +278,15 @@ export default function StudentFees() {
             <span>Total Annual Fee</span>
             <strong>₹{formatMoney(totalFee)}</strong>
           </div>
+
         </div>
       </section>
 
-      {/* SUMMARY */}
+
+      {/* =================================================
+          MODULE 17: FEE SUMMARY DISPLAY
+          Purpose: Displays total, paid and due amounts
+      ================================================= */}
 
       <section className="fee-summary">
 
@@ -189,7 +307,11 @@ export default function StudentFees() {
 
       </section>
 
-      {/* TERM BREAKDOWN */}
+
+      {/* =================================================
+          MODULE 18: TERM BREAKDOWN AND PAYMENT STATUS
+          Purpose: Displays four terms and their payment status
+      ================================================= */}
 
       <section className="terms-section">
         <h2>4-Term Fee Breakdown</h2>
@@ -197,8 +319,11 @@ export default function StudentFees() {
         <div className="terms-grid">
 
           {terms.map((term) => {
+
+            // Calculate remaining amount
             const due = term.amount - term.paid;
 
+            // Determine payment status
             const status =
               due === 0
                 ? "Paid"
@@ -213,6 +338,8 @@ export default function StudentFees() {
                 }`}
                 key={term.term}
               >
+
+                {/* MODULE 19: TERM STATUS DISPLAY */}
 
                 <div className="term-title">
                   <h3>Term {term.term} Fee</h3>
@@ -230,11 +357,15 @@ export default function StudentFees() {
                   </span>
                 </div>
 
+
+                {/* MODULE 20: TERM PAYMENT DETAILS */}
+
                 <h2 className="term-amount">
                   ₹{formatMoney(term.amount)}
                 </h2>
 
                 <div className="term-payment-info">
+
                   <div>
                     <span>Paid</span>
                     <strong>₹{formatMoney(term.paid)}</strong>
@@ -244,7 +375,11 @@ export default function StudentFees() {
                     <span>Remaining</span>
                     <strong>₹{formatMoney(due)}</strong>
                   </div>
+
                 </div>
+
+
+                {/* MODULE 21: PAYMENT PROGRESS BAR */}
 
                 <div className="term-progress">
                   <div
@@ -254,6 +389,9 @@ export default function StudentFees() {
                     }}
                   />
                 </div>
+
+
+                {/* MODULE 22: TERM PAYMENT BUTTON */}
 
                 {due > 0 && (
                   <button
@@ -270,6 +408,9 @@ export default function StudentFees() {
                   </div>
                 )}
 
+
+                {/* MODULE 23: PAYMENT HISTORY */}
+
                 <div className="term-history">
                   <h4>Payment Details</h4>
 
@@ -282,13 +423,16 @@ export default function StudentFees() {
                         key={payment.id}
                       >
                         <span>{payment.date}</span>
+
                         <strong>
                           ₹{formatMoney(payment.amount)}
                         </strong>
+
                         <span>{payment.method}</span>
                       </div>
                     ))
                   )}
+
                 </div>
 
               </div>
@@ -298,7 +442,11 @@ export default function StudentFees() {
         </div>
       </section>
 
-      {/* OUTSTANDING */}
+
+      {/* =================================================
+          MODULE 24: OUTSTANDING BALANCE
+          Purpose: Displays overall pending fee
+      ================================================= */}
 
       <section className="fee-outstanding">
         <h3>Total Outstanding Balance</h3>
@@ -312,12 +460,18 @@ export default function StudentFees() {
         </p>
       </section>
 
-      {/* PAYMENT MODAL */}
+
+      {/* =================================================
+          MODULE 25: PAYMENT MODAL
+          Purpose: Displays payment popup for selected term
+      ================================================= */}
 
       {selectedTerm !== null && selectedTermData && (
         <div className="fee-modal-overlay">
 
           <div className="fee-modal">
+
+            {/* MODULE 26: PAYMENT MODAL HEADER */}
 
             <div className="fee-modal-header">
               <div>
@@ -332,6 +486,9 @@ export default function StudentFees() {
                 ×
               </button>
             </div>
+
+
+            {/* MODULE 27: PAYMENT DETAILS DISPLAY */}
 
             <div className="fee-modal-details">
 
@@ -358,6 +515,9 @@ export default function StudentFees() {
 
             </div>
 
+
+            {/* MODULE 28: PAYMENT AMOUNT INPUT */}
+
             <label className="fee-amount-label">
               Enter Payment Amount
             </label>
@@ -375,6 +535,9 @@ export default function StudentFees() {
             <p className="fee-maximum">
               Maximum payable amount: ₹{formatMoney(remainingDue)}
             </p>
+
+
+            {/* MODULE 29: PAYMENT OPTIONS AND CONFIRMATION */}
 
             {!showPaymentOptions ? (
               <button
@@ -417,6 +580,9 @@ export default function StudentFees() {
 
               </div>
             )}
+
+
+            {/* MODULE 30: CANCEL PAYMENT */}
 
             <button
               className="fee-cancel-button"

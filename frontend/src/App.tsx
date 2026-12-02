@@ -15,14 +15,14 @@ function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/student" replace />} />
 
-        <Route path="/student" element={<StudentDashboard />}>
+        <Route path="/student" element={<StudentDashboard />}>  
           <Route index element={<StudentHome />} />
           <Route path="notices" element={<StudentNotices />} />
           <Route path="timetable" element={<StudentTimetable />} />
           <Route path="attendance" element={<StudentAttendance />} />
           <Route path="fees" element={<StudentFees />} />
           <Route path="results" element={<StudentResults />} />
-        </Route>
+        </Route> 
       </Routes>
     </BrowserRouter>
   );
