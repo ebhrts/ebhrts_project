@@ -30,6 +30,7 @@ const StudentDashboard = lazy(() => import('./pages/students/StudentDashboard'))
 const TeacherDashboard = lazy(() => import('./pages/teachers/TeacherDashboard'));
 
 import MainLayout from './components/layout/MainLayout';
+import ProtectedRoute from './components/common/ProtectedRoute';
 import { Dashboard as AdminDashboard } from './pages/admins/Dashboard';
 import { AdmissionForm } from './pages/admins/AdmissionForm';
 import { AdminDetails } from './pages/admins/AdminDetails';
@@ -37,6 +38,7 @@ import AddTeacher from './pages/admins/AddTeacher';
 import EditTeacher from './pages/admins/EditTeacher';
 import TeacherDirectory from './pages/admins/TeacherDirectory';
 import TeacherProfile from './pages/admins/TeacherProfile';
+import StudentDirectory from './pages/admins/StudentDirectory';
 import StudentProfile from './pages/students/StudentProfile';
 
 const TeacherProfileRoute: React.FC<{ teachers: Teacher[] }> = ({ teachers }) => {
@@ -141,33 +143,78 @@ export const App: React.FC = () => {
           <Route path="/login" element={<Login />} />
 
           {/* 3. Student Routes */}
-          <Route path="/student" element={<StudentDashboard />}>
-            <Route index element={<StudentHome />} />
-            <Route path="notices" element={<NoticeBoard notices={notices} />} />
-            <Route path="timetable" element={<StudentTimetable />} />
-            <Route path="attendance" element={<StudentAttendance />} />
-            <Route path="fees" element={<StudentFees />} />
-            <Route path="results" element={<StudentExamsResults />} />
+          <Route element={<ProtectedRoute allowedRoles={['STUDENT']} />}>
+            <Route path="/student" element={<StudentDashboard />}>
+              <Route index element={<StudentHome />} />
+              <Route path="notices" element={<NoticeBoard notices={notices} />} />
+              <Route path="timetable" element={<StudentTimetable />} />
+              <Route path="attendance" element={<StudentAttendance />} />
+              <Route path="fees" element={<StudentFees />} />
+              <Route path="results" element={<StudentExamsResults />} />
+            </Route>
           </Route>
 
           {/* 4. Teacher Routes */}
-          <Route path="/teacher" element={<TeacherDashboard />}>
-            <Route index element={<TeacherHome />} />
-            <Route path="schedule" element={<TeacherTimetable />} />
-            <Route path="attendance" element={<StudentAttendanceEdit />} />
-            <Route path="fees" element={<TeacherFees />} />
-            <Route path="exams" element={<StudentExamEdit />} />
-            <Route path="notices" element={<NoticeBoard notices={notices} />} />
+          <Route element={<ProtectedRoute allowedRoles={['TEACHER']} />}>
+            <Route path="/teacher" element={<TeacherDashboard />}>
+              <Route index element={<TeacherHome />} />
+              <Route path="schedule" element={<TeacherTimetable />} />
+              <Route path="attendance" element={<StudentAttendanceEdit />} />
+              <Route path="fees" element={<TeacherFees />} />
+              <Route path="exams" element={<StudentExamEdit />} />
+              <Route path="notices" element={<NoticeBoard notices={notices} />} />
+            </Route>
           </Route>
 
           {/* 5. Admin Routes */}
-          <Route path="/admin" element={<MainLayout />}>
-            <Route index element={<AdminDashboard />} />
-            <Route path="admission-form" element={<AdmissionForm />} />
-            <Route path="details" element={<AdminDetails />} />
-            <Route path="timetable" element={<StudentTimetable />} />
+          <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+            <Route path="/admin" element={<MainLayout />}>
+              <Route index element={<AdminDashboard />} />
+              <Route path="admission-form" element={<AdmissionForm />} />
+              <Route path="details" element={<AdminDetails />} />
+              <Route path="timetable" element={<StudentTimetable />} />
+              <Route
+                path="notice-board"
+                element={
+                  <CreateNotice
+                    notices={notices}
+                    onAddNotice={handleAddNotice}
+                    onUpdateNotice={handleUpdateNotice}
+                    onDeleteNotice={handleDeleteNotice}
+                  />
+                }
+              />
+              <Route path="students" element={<StudentDirectory />} />
+              <Route path="students/:id" element={<StudentProfile />} />
+              <Route
+                path="teachers"
+                element={
+                  <TeacherDirectory
+                    teachers={teachers}
+                    onDeleteTeacher={handleDeleteTeacher}
+                  />
+                }
+              />
+              <Route
+                path="teachers/new"
+                element={<AddTeacher onAddTeacher={handleAddTeacher} />}
+              />
+              <Route
+                path="teachers/:id"
+                element={<TeacherProfileRoute teachers={teachers} />}
+              />
+              <Route
+                path="teachers/:id/edit"
+                element={
+                  <EditTeacher
+                    teachers={teachers}
+                    onUpdateTeacher={handleUpdateTeacher}
+                  />
+                }
+              />
+            </Route>
             <Route
-              path="notice-board"
+              path="/notices/create"
               element={
                 <CreateNotice
                   notices={notices}
@@ -177,45 +224,7 @@ export const App: React.FC = () => {
                 />
               }
             />
-            <Route path="students/:id" element={<StudentProfile />} />
-            <Route
-              path="teachers"
-              element={
-                <TeacherDirectory
-                  teachers={teachers}
-                  onDeleteTeacher={handleDeleteTeacher}
-                />
-              }
-            />
-            <Route
-              path="teachers/new"
-              element={<AddTeacher onAddTeacher={handleAddTeacher} />}
-            />
-            <Route
-              path="teachers/:id"
-              element={<TeacherProfileRoute teachers={teachers} />}
-            />
-            <Route
-              path="teachers/:id/edit"
-              element={
-                <EditTeacher
-                  teachers={teachers}
-                  onUpdateTeacher={handleUpdateTeacher}
-                />
-              }
-            />
           </Route>
-          <Route
-            path="/notices/create"
-            element={
-              <CreateNotice
-                notices={notices}
-                onAddNotice={handleAddNotice}
-                onUpdateNotice={handleUpdateNotice}
-                onDeleteNotice={handleDeleteNotice}
-              />
-            }
-          />
           {/* Catch-all Redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

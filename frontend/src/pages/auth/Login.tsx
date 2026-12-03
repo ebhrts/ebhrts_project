@@ -64,16 +64,17 @@ export const Login: React.FC = () => {
         role,
       });
 
-      if (ok && data.success) {
+      if (ok && data.success && data.token) {
+        const userRole = (data.role || role).toUpperCase();
         const userSession = {
           username: data.username,
-          role: `ROLE_${data.role}`,
-          token: 'jwt-token-' + Date.now(),
+          role: `ROLE_${userRole}`,
+          token: data.token,
         };
         localStorage.setItem('user', JSON.stringify(userSession));
-        localStorage.setItem('token', userSession.token);
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('userRole', userRole);
 
-        const userRole = (data.role || role).toUpperCase();
         if (userRole === 'STUDENT') {
           navigate('/student');
         } else if (userRole === 'TEACHER') {
