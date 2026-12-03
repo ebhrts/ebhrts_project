@@ -1,0 +1,354 @@
+
+.student-timetable {
+  padding: 25px;
+  width: 100%;
+  color: #1e293b;
+  background: #f8fafc;
+  min-height: 100vh;
+}
+
+.timetable-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 25px;
+  gap: 15px;
+}
+
+.timetable-heading h2 {
+  font-size: 26px;
+  color: #172554;
+  margin: 0;
+}
+
+.timetable-heading p {
+  color: #64748b;
+  margin-top: 7px;
+}
+
+.class-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.class-selector select,
+.admin-control select {
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: white;
+}
+
+.timetable-info {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+  margin-bottom: 25px;
+}
+
+.timetable-info div {
+  background: white;
+  padding: 18px;
+  border-radius: 10px;
+  border-left: 4px solid #4f46e5;
+  box-shadow: 0 2px 8px #0000000d;
+}
+
+.timetable-info span {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.timetable-info strong {
+  font-size: 17px;
+  color: #312e81;
+}
+
+.timetable-table-container {
+  overflow-x: auto;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px #0000000d;
+}
+
+.student-timetable table {
+  width: 100%;
+  min-width: 950px;
+  border-collapse: collapse;
+  text-align: center;
+}
+
+.student-timetable th {
+  background: #312e81;
+  color: white;
+  padding: 14px 8px;
+  font-size: 13px;
+}
+
+.student-timetable th small {
+  display: block;
+  margin-top: 6px;
+  font-weight: normal;
+  color: #eef2ff;
+}
+
+.student-timetable td {
+  padding: 13px 7px;
+  border: 1px solid #e2e8f0;
+  min-width: 105px;
+}
+
+.student-timetable tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.student-timetable tbody tr:hover {
+  background: #eef2ff;
+}
+
+.student-timetable .day-cell {
+  background: #eef2ff;
+  color: #312e81;
+  min-width: 95px;
+}
+
+.subject-name {
+  color: #1e293b;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.teacher-name {
+  color: #64748b;
+  font-size: 11px;
+  margin-top: 6px;
+}
+
+.break-info {
+  display: flex;
+  gap: 15px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+
+.break-info div {
+  flex: 1;
+  min-width: 220px;
+  padding: 15px;
+  border-radius: 9px;
+  background: #fff7ed;
+  border-left: 4px solid #f59e0b;
+}
+
+.break-info strong,
+.break-info span {
+  display: block;
+}
+
+.break-info strong {
+  color: #9a3412;
+  margin-bottom: 6px;
+}
+
+.break-info span {
+  color: #78350f;
+  font-size: 13px;
+}
+
+.admin-panel {
+  background: white;
+  padding: 22px;
+  margin-top: 28px;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px #0000000d;
+}
+
+.admin-panel h3 {
+  color: #312e81;
+  margin-top: 0;
+}
+
+.admin-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+
+.admin-control h4 {
+  width: 100%;
+  margin: 0;
+  color: #334155;
+}
+
+.admin-control select {
+  min-width: 140px;
+}
+
+.admin-control button,
+.reset-button {
+  padding: 10px 20px;
+  background: #4f46e5;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.admin-control button:hover {
+  background: #312e81;
+}
+
+.reset-button {
+  background: #dc2626;
+}
+
+.reset-button:hover {
+  background: #b91c1c;
+}
+
+@media (max-width: 768px) {
+  .student-timetable {
+    padding: 14px;
+  }
+
+  .timetable-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .timetable-info {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-control {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .admin-control select,
+  .admin-control button {
+    width: 100%;
+  }
+}
+
+.timetable-container { max-width: 1100px; margin: 24px auto; padding: 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+
+.timetable-container h1 {
+  text-align: center;
+  color: #312e81;
+}
+
+.timetable-container > h2 { color: #0f172a; margin-top: 20px; }
+
+.class-info {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px;
+  background: #edf2ff;
+  border-radius: 6px;
+  font-weight: bold;
+}
+
+.table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.timetable-container table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+  margin-top: 10px;
+}
+
+.timetable-container th {
+  background: #312e81;
+  color: white;
+  padding: 14px 8px;
+}
+
+.timetable-container td {
+  border: 1px solid #ddd;
+  padding: 14px 8px;
+}
+
+.timetable-container td strong {
+  color: #222;
+}
+
+.timetable-container td small {
+  color: #555;
+}
+
+.schedule-form {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 15px;
+  max-width: 550px;
+  margin-top: 20px;
+  padding: 20px;
+  background: #f5f7fb;
+  border-radius: 8px;
+}
+
+.schedule-form label {
+  font-weight: bold;
+  align-self: center;
+}
+
+.schedule-form select,
+.schedule-form input {
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  font-size: 14px;
+}
+
+.schedule-form button {
+  grid-column: 1 / 3;
+  padding: 12px;
+  background: #312e81;
+  color: white;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.schedule-form button:hover {
+  background: #214675;
+}
+
+@media (max-width: 600px) {
+  .timetable-container { max-width: 1100px; margin: 24px auto; padding: 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+
+  .class-info {
+    flex-direction: column;
+  }
+}
+
+/* Break Timings */
+.break-info {
+  background-color: #fff7e6;
+  border: 1px solid #ffd591;
+  border-radius: 8px;
+  padding: 15px 20px;
+  margin: 20px 0;
+}
+
+.break-info h3 {
+  color: #d46b08;
+  margin-bottom: 10px;
+}
+
+.break-info p {
+  color: #333;
+  margin: 8px 0;
+  font-size: 15px;
+}
