@@ -20,6 +20,7 @@ import {
   updateNotice,
   deleteNotice,
 } from './services/noticeApi';
+import { getTeachers } from './services/teacher';
 import type { Notice } from './types/notice';
 import type { Teacher, TeacherFormData } from './types/Teacher';
 import {
@@ -84,14 +85,7 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetch('http://localhost:8080/api/teachers', {
-      headers: {
-        ...(localStorage.getItem('token')
-          ? { Authorization: `Bearer ${localStorage.getItem('token')}` }
-          : {}),
-      },
-    })
-      .then((res) => (res.ok ? res.json() : []))
+    getTeachers()
       .then((data) => {
         if (Array.isArray(data)) setTeachers(data);
       })
