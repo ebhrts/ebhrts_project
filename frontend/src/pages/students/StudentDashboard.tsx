@@ -10,7 +10,13 @@ import {
 } from "lucide-react";
 import "./students.css";
 
-export default function StudentDashboard() {
+interface StudentDashboardProps {
+  unreadNoticeCount?: number;
+}
+
+export default function StudentDashboard({
+  unreadNoticeCount = 0,
+}: StudentDashboardProps) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -49,6 +55,14 @@ export default function StudentDashboard() {
           <NavLink to="/student/notices">
             <Megaphone size={18} />
             <span>Notice Board</span>
+            {unreadNoticeCount > 0 && (
+              <span
+                className="student-notice-badge"
+                aria-label={`${unreadNoticeCount} unread notices`}
+              >
+                {unreadNoticeCount > 99 ? "99+" : unreadNoticeCount}
+              </span>
+            )}
           </NavLink>
         </nav>
 

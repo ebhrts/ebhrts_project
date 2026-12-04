@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 
 import LandingPage from './pages/public/LandingPage';
 import Login from './pages/auth/Login';
@@ -22,6 +22,11 @@ import {
 } from './services/noticeApi';
 import type { Notice } from './types/notice';
 import type { Teacher, TeacherFormData } from './types/Teacher';
+import {
+  countUnreadNotices,
+  saveSeenNoticeIds,
+  type NoticeViewerRole,
+} from './utils/noticeBadge';
 
 import TeacherHome from './pages/teachers/TeacherHome';
 import TeacherTimetable from './pages/timetable/TeacherTimetable';
@@ -30,6 +35,7 @@ const StudentDashboard = lazy(() => import('./pages/students/StudentDashboard'))
 const TeacherDashboard = lazy(() => import('./pages/teachers/TeacherDashboard'));
 
 import MainLayout from './components/layout/MainLayout';
+import ProtectedRoute from './components/common/ProtectedRoute';
 import { Dashboard as AdminDashboard } from './pages/admins/Dashboard';
 import { AdmissionForm } from './pages/admins/AdmissionForm';
 import { AdminDetails } from './pages/admins/AdminDetails';
@@ -49,11 +55,25 @@ const TeacherProfileRoute: React.FC<{ teachers: Teacher[] }> = ({ teachers }) =>
   return <TeacherProfile teacher={teacher} />;
 };
 
+const NoticeSyncOnAuth: React.FC<{ onRefresh: () => void }> = ({ onRefresh }) => {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (localStorage.getItem('token')) {
+      onRefresh();
+    }
+  }, [location.pathname, onRefresh]);
+
+  return null;
+};
+
 export const App: React.FC = () => {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [noticeReadVersion, setNoticeReadVersion] = useState(0);
 
-  useEffect(() => {
+  const refreshNotices = useCallback(() => {
+    if (!localStorage.getItem('token')) return;
     getNotices()
       .then((data) => {
         setNotices(Array.isArray(data) ? data : []);
@@ -61,7 +81,9 @@ export const App: React.FC = () => {
       .catch((err) => {
         console.error('Failed to load notices from backend:', err.message);
       });
+  }, []);
 
+  useEffect(() => {
     fetch('http://localhost:8080/api/teachers')
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
@@ -94,7 +116,6 @@ export const App: React.FC = () => {
         content: newNotice.content,
         category: newNotice.category,
         venue: newNotice.venue,
-        isPinned: newNotice.isPinned,
         publishedDate: newNotice.publishedDate,
         attachments: newNotice.attachments,
       };
@@ -131,8 +152,26 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleMarkNoticesSeen = useCallback(
+    (role: NoticeViewerRole) => {
+      if (notices.length === 0) return;
+      saveSeenNoticeIds(
+        role,
+        notices.map((n) => n.id)
+      );
+      setNoticeReadVersion((prev) => prev + 1);
+    },
+    [notices]
+  );
+
+  // Recompute unread counts whenever notices or seen state changes
+  void noticeReadVersion;
+  const studentUnreadCount = countUnreadNotices(notices, 'STUDENT');
+  const teacherUnreadCount = countUnreadNotices(notices, 'TEACHER');
+
   return (
     <BrowserRouter>
+      <NoticeSyncOnAuth onRefresh={refreshNotices} />
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
         <Routes>
           {/* 1. Public School Landing Page */}
@@ -142,33 +181,100 @@ export const App: React.FC = () => {
           <Route path="/login" element={<Login />} />
 
           {/* 3. Student Routes */}
-          <Route path="/student" element={<StudentDashboard />}>
-            <Route index element={<StudentHome />} />
-            <Route path="notices" element={<NoticeBoard notices={notices} />} />
-            <Route path="timetable" element={<StudentTimetable />} />
-            <Route path="attendance" element={<StudentAttendance />} />
-            <Route path="fees" element={<StudentFees />} />
-            <Route path="results" element={<StudentExamsResults />} />
+          <Route element={<ProtectedRoute allowedRoles={['STUDENT']} />}>
+            <Route
+              path="/student"
+              element={<StudentDashboard unreadNoticeCount={studentUnreadCount} />}
+            >
+              <Route index element={<StudentHome />} />
+              <Route
+                path="notices"
+                element={
+                  <NoticeBoard
+                    notices={notices}
+                    onMarkSeen={() => handleMarkNoticesSeen('STUDENT')}
+                  />
+                }
+              />
+              <Route path="timetable" element={<StudentTimetable />} />
+              <Route path="attendance" element={<StudentAttendance />} />
+              <Route path="fees" element={<StudentFees />} />
+              <Route path="results" element={<StudentExamsResults />} />
+            </Route>
           </Route>
 
           {/* 4. Teacher Routes */}
-          <Route path="/teacher" element={<TeacherDashboard />}>
-            <Route index element={<TeacherHome />} />
-            <Route path="schedule" element={<TeacherTimetable />} />
-            <Route path="attendance" element={<StudentAttendanceEdit />} />
-            <Route path="fees" element={<TeacherFees />} />
-            <Route path="exams" element={<StudentExamEdit />} />
-            <Route path="notices" element={<NoticeBoard notices={notices} />} />
+          <Route element={<ProtectedRoute allowedRoles={['TEACHER']} />}>
+            <Route
+              path="/teacher"
+              element={<TeacherDashboard unreadNoticeCount={teacherUnreadCount} />}
+            >
+              <Route index element={<TeacherHome />} />
+              <Route path="schedule" element={<TeacherTimetable />} />
+              <Route path="attendance" element={<StudentAttendanceEdit />} />
+              <Route path="fees" element={<TeacherFees />} />
+              <Route path="exams" element={<StudentExamEdit />} />
+              <Route
+                path="notices"
+                element={
+                  <NoticeBoard
+                    notices={notices}
+                    onMarkSeen={() => handleMarkNoticesSeen('TEACHER')}
+                  />
+                }
+              />
+            </Route>
           </Route>
 
           {/* 5. Admin Routes */}
-          <Route path="/admin" element={<MainLayout />}>
-            <Route index element={<AdminDashboard />} />
-            <Route path="admission-form" element={<AdmissionForm />} />
-            <Route path="details" element={<AdminDetails />} />
-            <Route path="timetable" element={<StudentTimetable />} />
+          <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+            <Route path="/admin" element={<MainLayout />}>
+              <Route index element={<AdminDashboard />} />
+              <Route path="admission-form" element={<AdmissionForm />} />
+              <Route path="details" element={<AdminDetails />} />
+              <Route path="timetable" element={<StudentTimetable />} />
+              <Route
+                path="notice-board"
+                element={
+                  <CreateNotice
+                    notices={notices}
+                    onAddNotice={handleAddNotice}
+                    onUpdateNotice={handleUpdateNotice}
+                    onDeleteNotice={handleDeleteNotice}
+                  />
+                }
+              />
+              <Route path="students" element={<StudentDirectory />} />
+              <Route path="students/:id" element={<StudentProfile />} />
+              <Route
+                path="teachers"
+                element={
+                  <TeacherDirectory
+                    teachers={teachers}
+                    onDeleteTeacher={handleDeleteTeacher}
+                  />
+                }
+              />
+              <Route
+                path="teachers/new"
+                element={<AddTeacher onAddTeacher={handleAddTeacher} />}
+              />
+              <Route
+                path="teachers/:id"
+                element={<TeacherProfileRoute teachers={teachers} />}
+              />
+              <Route
+                path="teachers/:id/edit"
+                element={
+                  <EditTeacher
+                    teachers={teachers}
+                    onUpdateTeacher={handleUpdateTeacher}
+                  />
+                }
+              />
+            </Route>
             <Route
-              path="notice-board"
+              path="/notices/create"
               element={
                 <CreateNotice
                   notices={notices}
@@ -178,46 +284,7 @@ export const App: React.FC = () => {
                 />
               }
             />
-            <Route path="students" element={<StudentDirectory />} />
-            <Route path="students/:id" element={<StudentProfile />} />
-            <Route
-              path="teachers"
-              element={
-                <TeacherDirectory
-                  teachers={teachers}
-                  onDeleteTeacher={handleDeleteTeacher}
-                />
-              }
-            />
-            <Route
-              path="teachers/new"
-              element={<AddTeacher onAddTeacher={handleAddTeacher} />}
-            />
-            <Route
-              path="teachers/:id"
-              element={<TeacherProfileRoute teachers={teachers} />}
-            />
-            <Route
-              path="teachers/:id/edit"
-              element={
-                <EditTeacher
-                  teachers={teachers}
-                  onUpdateTeacher={handleUpdateTeacher}
-                />
-              }
-            />
           </Route>
-          <Route
-            path="/notices/create"
-            element={
-              <CreateNotice
-                notices={notices}
-                onAddNotice={handleAddNotice}
-                onUpdateNotice={handleUpdateNotice}
-                onDeleteNotice={handleDeleteNotice}
-              />
-            }
-          />
           {/* Catch-all Redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

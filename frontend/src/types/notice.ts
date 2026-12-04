@@ -22,7 +22,6 @@ export interface Notice {
   content: string;
   category: Category;
   venue?: string;
-  isPinned?: boolean;
   publishedDate: string;
   attachments?: Attachment[];
 }

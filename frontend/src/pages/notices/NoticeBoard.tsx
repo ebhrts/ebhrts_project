@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Calendar, MapPin, Paperclip, ArrowRight, FileText, Inbox } from 'lucide-react';
 import type { Notice } from '../../types/notice';
 import { getAttachmentMediaType } from '../../types/notice';
@@ -6,17 +6,24 @@ import './notices.css';
 
 interface NoticeBoardProps {
   notices?: Notice[];
+  onMarkSeen?: () => void;
 }
 
-export const NoticeBoard: React.FC<NoticeBoardProps> = ({ notices = [] }) => {
+export const NoticeBoard: React.FC<NoticeBoardProps> = ({
+  notices = [],
+  onMarkSeen,
+}) => {
   const [activeNotice, setActiveNotice] = useState<Notice | null>(null);
+
+  useEffect(() => {
+    if (notices.length > 0) {
+      onMarkSeen?.();
+    }
+  }, [notices, onMarkSeen]);
 
   const sortedNotices = useMemo(() => {
     return [...notices].sort((a, b) => {
-      if (a.isPinned === b.isPinned) {
-        return new Date(b.publishedDate).getTime() - new Date(a.publishedDate).getTime();
-      }
-      return a.isPinned ? -1 : 1;
+      return new Date(b.publishedDate).getTime() - new Date(a.publishedDate).getTime();
     });
   }, [notices]);
 

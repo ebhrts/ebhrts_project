@@ -11,7 +11,13 @@ import {
 
 import "./teachers.css";
 
-export default function TeacherDashboard() {
+interface TeacherDashboardProps {
+  unreadNoticeCount?: number;
+}
+
+export default function TeacherDashboard({
+  unreadNoticeCount = 0,
+}: TeacherDashboardProps) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -55,6 +61,14 @@ export default function TeacherDashboard() {
           <NavLink to="/teacher/notices">
             <Megaphone size={18} />
             <span>Notice Board</span>
+            {unreadNoticeCount > 0 && (
+              <span
+                className="teacher-notice-badge"
+                aria-label={`${unreadNoticeCount} unread notices`}
+              >
+                {unreadNoticeCount > 99 ? "99+" : unreadNoticeCount}
+              </span>
+            )}
           </NavLink>
         </nav>
 
