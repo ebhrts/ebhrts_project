@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Input from "../../components/common/Input";
 import Button from "../../components/common/Button";
 import type { AdmissionFormData } from "../../types/admission";
+import { submitAdmission } from "../../services/admin";
 
 export const AdmissionForm: React.FC = () => {
   const navigate = useNavigate();
@@ -51,13 +52,33 @@ export const AdmissionForm: React.FC = () => {
       setForm({ ...form, [field]: val === "" ? 0 : Number(val) });
     };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
 
-    // TODO: Connect admission API service
-    alert("Application submitted successfully!");
-    navigate("/");
+    try {
+      await submitAdmission({
+        ...form,
+        idCardNumber: String(form.idCardNumber),
+        phoneNumber: String(form.phoneNumber),
+      });
+      alert("Application submitted successfully!");
+      setForm({
+        firstName: "",
+        lastName: "",
+        fatherName: "",
+        motherName: "",
+        dateOfBirth: "",
+        gender: "",
+        idCardNumber: 0,
+        password: "",
+        phoneNumber: 0,
+        address: "",
+      });
+      setErrors({});
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Failed to submit admission");
+    }
   };
 
   return (

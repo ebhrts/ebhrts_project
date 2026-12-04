@@ -5,6 +5,7 @@ import { ArrowLeft, UserPlus } from "lucide-react";
 
 import type { TeacherFormData } from "../../types/Teacher";
 import { subjectCategories, schoolClasses } from "../../types/teacherData";
+import { createTeacher } from "../../services/admin";
 import "./admins.css";
 
 interface AddTeacherProps {
@@ -49,7 +50,7 @@ function AddTeacher({ onAddTeacher }: AddTeacherProps) {
     }));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
 
@@ -58,8 +59,13 @@ function AddTeacher({ onAddTeacher }: AddTeacherProps) {
       return;
     }
 
-    onAddTeacher(form);
-    navigate("/admin/teachers");
+    try {
+      await createTeacher(form as unknown as Record<string, unknown>);
+      onAddTeacher(form);
+      navigate("/admin/teachers");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to add teacher");
+    }
   };
 
   return (

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import type { Teacher } from "../../types/Teacher";
+import { getAuthHeaders } from "../../services/authService";
 import "./teachers.css";
 
 const emptyTeacher: Teacher = {
@@ -29,7 +30,9 @@ export default function TeacherHome() {
   const [teacher, setTeacher] = useState<Teacher>(emptyTeacher);
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/teachers/me")
+    fetch("http://localhost:8080/api/teachers/me", {
+      headers: getAuthHeaders(),
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) setTeacher(data);

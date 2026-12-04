@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Search,
@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import type { Teacher } from "../../types/Teacher";
+import { getTeachers } from "../../services/teacher";
 import "./admins.css";
 
 interface TeacherDirectoryProps {
@@ -43,9 +44,24 @@ function TeacherDirectory({
 
   const [search, setSearch] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("All");
+  const [teacherList, setTeacherList] = useState<Teacher[]>(teachers);
+
+  useEffect(() => {
+    setTeacherList(teachers);
+  }, [teachers]);
+
+  useEffect(() => {
+    getTeachers()
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setTeacherList(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const filteredTeachers = useMemo(() => {
-    return teachers.filter((teacher) => {
+    return teacherList.filter((teacher) => {
       const searchText = search.toLowerCase();
 
       const matchesSearch =
@@ -63,7 +79,7 @@ function TeacherDirectory({
 
       return matchesSearch && matchesSubject;
     });
-  }, [teachers, search, selectedSubject]);
+  }, [teacherList, search, selectedSubject]);
 
   const handleDelete = (teacher: Teacher) => {
     const confirmed = window.confirm(

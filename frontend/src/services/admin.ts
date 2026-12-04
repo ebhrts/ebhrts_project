@@ -2,6 +2,8 @@ import { getAuthHeaders } from './authService';
 
 const DASHBOARD_STATS_URL = 'http://localhost:8080/api/dashboard/stats';
 const ADMIN_PROFILE_URL = 'http://localhost:8080/api/admin/profile';
+const ADMISSIONS_URL = 'http://localhost:8080/api/admin/admissions';
+ const TEACHERS_URL = 'http://localhost:8080/api/admin/teachers';
 
 export interface DashboardStats {
   totalAdmissions: number;
@@ -55,4 +57,52 @@ export async function updateAdminProfile(
     throw new Error(data.message || 'Failed to update profile.');
   }
   return data;
+}
+
+export async function submitAdmission(payload: Record<string, unknown>) {
+  const response = await fetch(ADMISSIONS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || 'Failed to submit admission.');
+  }
+  return data;
+}
+
+export async function createTeacher(payload: Record<string, unknown>) {
+  const response = await fetch(TEACHERS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || 'Failed to add teacher.');
+  }
+  return data;
+}
+
+export async function getAdmissions() {
+  const response = await fetch(ADMISSIONS_URL, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) return [];
+  return response.json();
+}
+
+export async function getAdmissionById(id: string | number) {
+  const response = await fetch(`${ADMISSIONS_URL}/${id}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) return null;
+  return response.json();
 }

@@ -2,13 +2,14 @@ package com.school.admin;
 
 import com.school.admin.dto.AdminProfileDto;
 import com.school.admin.dto.AdminProfileUpdateRequest;
+import com.school.admin.dto.DashboardStatsDto;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/admin")
+@RequestMapping("/api")
 public class AdminController {
 
     private final AdminService adminService;
@@ -17,13 +18,18 @@ public class AdminController {
         this.adminService = adminService;
     }
 
-    @GetMapping("/profile")
+    @GetMapping("/dashboard/stats")
+    public ResponseEntity<DashboardStatsDto> getDashboardStats() {
+        return ResponseEntity.ok(adminService.getDashboardStats());
+    }
+
+    @GetMapping("/admin/profile")
     public ResponseEntity<AdminProfileDto> getProfile(Authentication authentication) {
         String username = authentication != null ? authentication.getName() : null;
         return ResponseEntity.ok(adminService.getProfile(username));
     }
 
-    @PutMapping("/profile")
+    @PutMapping("/admin/profile")
     public ResponseEntity<AdminProfileDto> updateProfile(
             Authentication authentication,
             @Valid @RequestBody AdminProfileUpdateRequest request) {

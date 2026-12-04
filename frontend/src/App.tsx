@@ -84,7 +84,13 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetch('http://localhost:8080/api/teachers')
+    fetch('http://localhost:8080/api/teachers', {
+      headers: {
+        ...(localStorage.getItem('token')
+          ? { Authorization: `Bearer ${localStorage.getItem('token')}` }
+          : {}),
+      },
+    })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (Array.isArray(data)) setTeachers(data);

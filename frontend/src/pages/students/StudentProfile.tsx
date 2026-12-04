@@ -12,7 +12,7 @@ import {
   AlertCircle,
   FileCheck,
 } from "lucide-react";
-import studentService from "../../services/studentService";
+import { getAdmissionById } from "../../services/admin";
 import type { StudentProfileData, StudentStatus } from "../../types/student";
 import StatusBadge from "../../components/common/StatusBadge";
 import Button from "../../components/common/Button";
@@ -45,16 +45,49 @@ export const StudentProfile: React.FC = () => {
     const loadStudent = async () => {
       if (!id) return;
       try {
-        const data = await studentService.getStudentById(id);
-        if (data) {
-          setStudent(data);
+        const raw = await getAdmissionById(id);
+        if (raw) {
+          const mapped: StudentProfileData = {
+            id: String(raw.id),
+            admissionNumber: String(raw.idCardNumber || raw.id),
+            rollNumber: String(raw.idCardNumber || ""),
+            status: "Active",
+            admissionDate: "",
+            personalInfo: {
+              firstName: raw.firstName || "",
+              lastName: raw.lastName || "",
+              dateOfBirth: raw.dateOfBirth || "",
+              gender: raw.gender || "",
+              email: "",
+              mobileNumber: raw.phoneNumber || "",
+              address: raw.address || "",
+            },
+            parentInfo: {
+              fatherName: raw.fatherName || "",
+              motherName: raw.motherName || "",
+              parentPhone: raw.phoneNumber || "",
+            },
+            courseSelection: {
+              classGrade: "",
+              sectionPreference: "Section A",
+              academicYear: "",
+            },
+            academicHistory: {
+              previousSchool: "—",
+              previousClass: "—",
+              percentageOrGrade: "—",
+            },
+            documents: {},
+          } as StudentProfileData;
+
+          setStudent(mapped);
           setEditFormData({
-            email: data.personalInfo.email,
-            mobileNumber: data.personalInfo.mobileNumber,
-            address: data.personalInfo.address,
-            parentPhone: data.parentInfo.parentPhone,
-            sectionPreference: data.courseSelection.sectionPreference || "Section A",
-            status: data.status,
+            email: mapped.personalInfo.email,
+            mobileNumber: mapped.personalInfo.mobileNumber,
+            address: mapped.personalInfo.address,
+            parentPhone: mapped.parentInfo.parentPhone,
+            sectionPreference: mapped.courseSelection.sectionPreference || "Section A",
+            status: mapped.status,
           });
         }
       } catch (err) {
@@ -76,7 +109,8 @@ export const StudentProfile: React.FC = () => {
     if (!student) return;
     setIsSaving(true);
     try {
-      const updated = await studentService.updateStudent(student.id, {
+      const updated: StudentProfileData = {
+        ...student,
         status: editFormData.status,
         personalInfo: {
           ...student.personalInfo,
@@ -92,7 +126,7 @@ export const StudentProfile: React.FC = () => {
           ...student.courseSelection,
           sectionPreference: editFormData.sectionPreference,
         },
-      });
+      };
 
       setStudent(updated);
       setIsEditModalOpen(false);

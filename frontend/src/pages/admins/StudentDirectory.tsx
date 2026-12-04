@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, GraduationCap, UserPlus } from "lucide-react";
 import type { Student } from "../../types/student";
-import { getAuthHeaders } from "../../services/authService";
+import { getAdmissions } from "../../services/admin";
 import "./admins.css";
 
 export const StudentDirectory: React.FC = () => {
@@ -12,10 +12,7 @@ export const StudentDirectory: React.FC = () => {
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/students", {
-      headers: getAuthHeaders(),
-    })
-      .then((res) => (res.ok ? res.json() : []))
+    getAdmissions()
       .then((data) => {
         if (Array.isArray(data)) setStudents(data);
       })
@@ -81,13 +78,12 @@ export const StudentDirectory: React.FC = () => {
                 <th>Student Name</th>
                 <th>Gender</th>
                 <th>Phone</th>
-                <th>Action</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="empty-table-state">
+                  <td colSpan={4} className="empty-table-state">
                     Loading student records...
                   </td>
                 </tr>
@@ -100,24 +96,11 @@ export const StudentDirectory: React.FC = () => {
                     </td>
                     <td>{student.gender || "—"}</td>
                     <td>{student.phoneNumber || "—"}</td>
-                    <td>
-                      {student.id !== undefined && (
-                        <button
-                          type="button"
-                          className="edit-action-btn"
-                          onClick={() =>
-                            navigate(`/admin/students/${student.id}`)
-                          }
-                        >
-                          View Profile
-                        </button>
-                      )}
-                    </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} className="empty-table-state">
+                  <td colSpan={4} className="empty-table-state">
                     <GraduationCap
                       size={32}
                       style={{ margin: "0 auto 8px", color: "#94a3b8" }}
