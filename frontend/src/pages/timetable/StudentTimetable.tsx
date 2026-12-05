@@ -1,10 +1,32 @@
-
 import { useState } from "react";
-import "../timetable/StudentTimetable.css";
+import { useLocation } from "react-router-dom";
+import "./timetable.css";
+
+interface DaySchedule {
+  day: string;
+  periods: string[];
+}
 
 const classes = ["6th", "7th", "8th", "9th", "10th"];
 
-const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const days = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday"
+];
+
+const subjects = [
+  "English",
+  "Maths",
+  "Science",
+  "Social",
+  "Telugu",
+  "Hindi",
+  "Games"
+];
 
 const timings = [
   "9:00 - 9:45",
@@ -16,219 +38,316 @@ const timings = [
   "2:30 - 3:15"
 ];
 
-type Period = {
-  subject: string;
-  teacher: string;
+const teachers: Record<string, string> = {
+  English: "Priya",
+  Maths: "Ramesh",
+  Science: "Kumar",
+  Physics: "Kumar",
+  Biology: "Kumar",
+  Social: "Ravi",
+  Telugu: "Suresh",
+  Hindi: "Lakshmi",
+  Games: "Sports Teacher"
 };
 
-type Timetable = Period[][];
+function createTable(cls: string): DaySchedule[] {
+  const n = classes.indexOf(cls);
 
-const classData: Record<string, Timetable> = {
-  "6th": [
-    [
-      { subject: "English", teacher: "Priya" },
-      { subject: "Maths", teacher: "Ramesh" },
-      { subject: "Science", teacher: "Kumar" },
-      { subject: "Social", teacher: "Ravi" },
-      { subject: "Telugu", teacher: "Suresh" },
-      { subject: "Hindi", teacher: "Lakshmi" },
-      { subject: "Games", teacher: "Sports Teacher" }
-    ],
-    [
-      { subject: "Maths", teacher: "Ramesh" },
-      { subject: "Science", teacher: "Kumar" },
-      { subject: "English", teacher: "Priya" },
-      { subject: "Telugu", teacher: "Suresh" },
-      { subject: "Social", teacher: "Ravi" },
-      { subject: "Games", teacher: "Sports Teacher" },
-      { subject: "Hindi", teacher: "Lakshmi" }
-    ],
-    [
-      { subject: "Science", teacher: "Kumar" },
-      { subject: "English", teacher: "Priya" },
-      { subject: "Maths", teacher: "Ramesh" },
-      { subject: "Hindi", teacher: "Lakshmi" },
-      { subject: "Telugu", teacher: "Suresh" },
-      { subject: "Social", teacher: "Ravi" },
-      { subject: "Games", teacher: "Sports Teacher" }
-    ],
-    [
-      { subject: "Social", teacher: "Ravi" },
-      { subject: "Telugu", teacher: "Suresh" },
-      { subject: "Hindi", teacher: "Lakshmi" },
-      { subject: "Maths", teacher: "Ramesh" },
-      { subject: "English", teacher: "Priya" },
-      { subject: "Science", teacher: "Kumar" },
-      { subject: "Games", teacher: "Sports Teacher" }
-    ],
-    [
-      { subject: "Hindi", teacher: "Lakshmi" },
-      { subject: "Social", teacher: "Ravi" },
-      { subject: "Telugu", teacher: "Suresh" },
-      { subject: "Science", teacher: "Kumar" },
-      { subject: "Maths", teacher: "Ramesh" },
-      { subject: "Games", teacher: "Sports Teacher" },
-      { subject: "English", teacher: "Priya" }
-    ],
-    [
-      { subject: "Games", teacher: "Sports Teacher" },
-      { subject: "Maths", teacher: "Ramesh" },
-      { subject: "English", teacher: "Priya" },
-      { subject: "Science", teacher: "Kumar" },
-      { subject: "Social", teacher: "Ravi" },
-      { subject: "Hindi", teacher: "Lakshmi" },
-      { subject: "Telugu", teacher: "Suresh" }
-    ]
-  ]
-};
+  return days.map((day, d) => ({
+    day,
+    periods: subjects.map((_, p) => {
+      const i = (p + n + d) % 7;
 
-// Create different fake timetable data for each class
-function createClassData(className: string): Timetable {
-  const base = classData["6th"];
-  const classIndex = classes.indexOf(className);
-
-  return base.map((row, dayIndex) => {
-    const shift = (classIndex + dayIndex) % row.length;
-
-    return row.map((_, periodIndex) => {
-      return { ...row[(periodIndex + shift) % row.length] };
-    });
-  });
+      return i === 2 && n >= 3
+        ? d % 2 === 0
+          ? "Physics"
+          : "Biology"
+        : subjects[i];
+    })
+  }));
 }
 
-const allClassData: Record<string, Timetable> = {
-  "6th": createClassData("6th"),
-  "7th": createClassData("7th"),
-  "8th": createClassData("8th"),
-  "9th": createClassData("9th"),
-  "10th": createClassData("10th")
-};
+const emptySubs = (): DaySchedule[] =>
+  days.map(day => ({
+    day,
+    periods: Array(7).fill("")
+  }));
+
+function read(key: string, cls: string, fallback: () => DaySchedule[]): DaySchedule[] {
+  const raw = localStorage.getItem(key + cls);
+  return (raw ? JSON.parse(raw) : null) || fallback();
+}
+
+function getTable(cls: string): DaySchedule[] {
+  return read("timetable-", cls, () => createTable(cls));
+}
+
+function getAssigned(cls: string): DaySchedule[] {
+  return read("assigned-", cls, () =>
+    createTable(cls).map(row => ({
+      day: row.day,
+      periods: row.periods.map(s => teachers[s] || "")
+    }))
+  );
+}
+
+function getSubs(cls: string): DaySchedule[] {
+  return read("substitute-", cls, emptySubs);
+}
 
 export default function StudentTimetable() {
-  const isAdmin = localStorage.getItem("userRole") === "admin";
-  const studentClass = localStorage.getItem("studentClass") || "6th";
+  const location = useLocation();
+  const role = (
+    localStorage.getItem("userRole") || "student"
+  ).toLowerCase();
 
-  const [selectedClass, setSelectedClass] = useState(
-    isAdmin ? "6th" : studentClass
+  const isAdmin =
+    (role === "admin" && !location.pathname.startsWith("/student")) ||
+    location.pathname.startsWith("/admin");
+
+  const storedClass = localStorage.getItem("studentClass") ?? "";
+
+  const studentClass = classes.includes(storedClass)
+    ? storedClass
+    : "6th";
+
+  const [cls, setCls] = useState(studentClass);
+
+  const [table, setTable] = useState(() =>
+    getTable(studentClass)
   );
 
-  const [table, setTable] = useState<Timetable>(
-    allClassData[isAdmin ? "6th" : studentClass] || allClassData["6th"]
+  const [assigned, setAssigned] = useState(() =>
+    getAssigned(studentClass)
+  );
+
+  const [subs, setSubs] = useState(() =>
+    getSubs(studentClass)
   );
 
   const [day, setDay] = useState("Monday");
-  const [period, setPeriod] = useState("0");
-  const [newSubject, setNewSubject] = useState("English");
-  const [firstPeriod, setFirstPeriod] = useState("0");
-  const [secondPeriod, setSecondPeriod] = useState("1");
+  const [p1, setP1] = useState("1");
+  const [p2, setP2] = useState("2");
+  const [subject, setSubject] = useState("English");
 
-  function changeClass(className: string) {
-    setSelectedClass(className);
-    setTable(allClassData[className]);
+  function changeClass(value: string) {
+    setCls(value);
+    setTable(getTable(value));
+    setAssigned(getAssigned(value));
+    setSubs(getSubs(value));
   }
 
-  function saveTable(updated: Timetable) {
-    setTable(updated);
-    allClassData[selectedClass] = updated;
+  function save(t: DaySchedule[], a: DaySchedule[], s: DaySchedule[]) {
+    setTable(t);
+    setAssigned(a);
+    setSubs(s);
+
+    localStorage.setItem(
+      "timetable-" + cls,
+      JSON.stringify(t)
+    );
+
+    localStorage.setItem(
+      "assigned-" + cls,
+      JSON.stringify(a)
+    );
+
+    localStorage.setItem(
+      "substitute-" + cls,
+      JSON.stringify(s)
+    );
+  }
+
+  function teacherAt(className: string, d: number, p: number) {
+    const sub = getSubs(className)[d]?.periods[p];
+
+    return (
+      sub ||
+      getAssigned(className)[d]?.periods[p] ||
+      teachers[getTable(className)[d]?.periods[p]]
+    );
+  }
+
+  function conflict(d: number, p: number, teacher: string, ignoredClass = cls) {
+    return classes.some(c =>
+      c !== ignoredClass &&
+      teacherAt(c, d, p) === teacher
+    );
   }
 
   function updatePeriod() {
-    const updated = table.map(row => row.map(p => ({ ...p })));
-    const subjectTeachers: Record<string, string> = {
-      English: "Priya",
-      Maths: "Ramesh",
-      Science: "Kumar",
-      Social: "Ravi",
-      Telugu: "Suresh",
-      Hindi: "Lakshmi",
-      Games: "Sports Teacher"
-    };
+    const d = days.indexOf(day);
+    const p = Number(p1) - 1;
+    const teacher = teachers[subject];
 
-    updated[days.indexOf(day)][Number(period)] = {
-      subject: newSubject,
-      teacher: subjectTeachers[newSubject]
-    };
+    if (conflict(d, p, teacher)) {
+      alert(teacher + " already has a class at this time!");
+      return;
+    }
 
-    saveTable(updated);
+    const t = JSON.parse(JSON.stringify(table));
+    const a = JSON.parse(JSON.stringify(assigned));
+    const s = JSON.parse(JSON.stringify(subs));
+
+    t[d].periods[p] = subject;
+    a[d].periods[p] = teacher;
+    s[d].periods[p] = "";
+
+    save(t, a, s);
+
     alert("Timetable updated!");
   }
 
   function swapPeriods() {
-    if (firstPeriod === secondPeriod) {
-      alert("Select two different periods");
+    const d = days.indexOf(day);
+    const x = Number(p1) - 1;
+    const y = Number(p2) - 1;
+
+    if (x === y) {
+      alert("Select two different periods!");
       return;
     }
 
-    const updated = table.map(row => row.map(p => ({ ...p })));
-    const dayIndex = days.indexOf(day);
+    const teacher1 =
+      subs[d].periods[x] || assigned[d].periods[x];
 
-    const temp = updated[dayIndex][Number(firstPeriod)];
-    updated[dayIndex][Number(firstPeriod)] =
-      updated[dayIndex][Number(secondPeriod)];
-    updated[dayIndex][Number(secondPeriod)] = temp;
+    const teacher2 =
+      subs[d].periods[y] || assigned[d].periods[y];
 
-    saveTable(updated);
+    if (
+      conflict(d, x, teacher2) ||
+      conflict(d, y, teacher1)
+    ) {
+      alert("Teacher conflict! Swap not possible.");
+      return;
+    }
+
+    const t = JSON.parse(JSON.stringify(table));
+    const a = JSON.parse(JSON.stringify(assigned));
+    const s = JSON.parse(JSON.stringify(subs));
+
+    [t[d].periods[x], t[d].periods[y]] =
+      [t[d].periods[y], t[d].periods[x]];
+
+    [a[d].periods[x], a[d].periods[y]] =
+      [a[d].periods[y], a[d].periods[x]];
+
+    [s[d].periods[x], s[d].periods[y]] =
+      [s[d].periods[y], s[d].periods[x]];
+
+    save(t, a, s);
+
     alert("Periods swapped!");
   }
 
-  function resetTimetable() {
-    if (!window.confirm("Reset selected class timetable?")) return;
+  function resetTable() {
+    if (!window.confirm("Reset this class timetable?")) {
+      return;
+    }
 
-    const defaultTable = createClassData(selectedClass);
-    allClassData[selectedClass] = defaultTable;
-    setTable(defaultTable);
+    localStorage.removeItem("timetable-" + cls);
+    localStorage.removeItem("assigned-" + cls);
+    localStorage.removeItem("substitute-" + cls);
+
+    const newTable = createTable(cls);
+
+    const newAssigned = newTable.map(row => ({
+      day: row.day,
+      periods: row.periods.map(s => teachers[s] || "")
+    }));
+
+    const newSubs = emptySubs();
+
+    setTable(newTable);
+    setAssigned(newAssigned);
+    setSubs(newSubs);
   }
 
+  const classSubjects = ["9th", "10th"].includes(cls)
+    ? [
+      "English",
+      "Maths",
+      "Physics",
+      "Biology",
+      "Social",
+      "Telugu",
+      "Hindi",
+      "Games"
+    ]
+    : subjects;
+
   return (
-    <div className="student-timetable">
-      <div className="timetable-heading">
+    <div className="timetable-container" style={{ maxWidth: "1100px", margin: "0 auto", background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "24px", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px", marginBottom: "20px" }}>
         <div>
-          <h2>Weekly Timetable</h2>
-          <p>Academic Year 2026 - 2027</p>
+          <h2 style={{ margin: "0 0 4px", fontSize: "22px", fontWeight: 700, color: "#0f172a" }}>Student Timetable</h2>
+          <p style={{ margin: 0, fontSize: "14px", color: "#64748b" }}>
+            Annual Timetable • Monday to Saturday | Academic Year 2026-2027
+          </p>
         </div>
 
-        <div className="class-selector">
-          <label>Select Class</label>
-          <select
-            value={selectedClass}
-            disabled={!isAdmin}
-            onChange={e => changeClass(e.target.value)}
-          >
-            {classes.map(cls => (
-              <option key={cls} value={cls}>{cls}</option>
-            ))}
-          </select>
-        </div>
+        {isAdmin && (
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>Select Class:</label>
+            <select
+              value={cls}
+              onChange={e => changeClass(e.target.value)}
+              style={{ padding: "8px 12px", border: "1px solid #cbd5e1", borderRadius: "8px", fontSize: "14px", background: "#ffffff" }}
+            >
+              {classes.map(c => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      <div className="timetable-info">
-        <div><span>CLASS</span><strong>{selectedClass}</strong></div>
-        <div><span>WORKING DAYS</span><strong>Monday - Saturday</strong></div>
-        <div><span>PERIODS</span><strong>7 Periods</strong></div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginBottom: "18px", padding: "12px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", fontSize: "13px", color: "#475569" }}>
+        <span><strong style={{ color: "#0f172a" }}>Class:</strong> {cls}</span>
+        <span>•</span>
+        <span><strong style={{ color: "#0f172a" }}>Short Break:</strong> 11:15 AM - 11:30 AM</span>
+        <span>•</span>
+        <span><strong style={{ color: "#0f172a" }}>Lunch Break:</strong> 1:00 PM - 1:45 PM</span>
       </div>
 
-      <div className="timetable-table-container">
-        <table>
+      <div style={{ overflowX: "auto" }}>
+        <table
+          style={{
+            width: "100%",
+            borderCollapse: "collapse",
+            border: "1px solid #e2e8f0",
+            fontSize: "13px",
+          }}
+        >
           <thead>
-            <tr>
-              <th>Day</th>
+            <tr style={{ background: "#312e81", color: "#ffffff" }}>
+              <th style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "left" }}>Day</th>
+
               {timings.map((time, i) => (
-                <th key={i}>
-                  Period {i + 1}
-                  <small>{time}</small>
+                <th key={i} style={{ padding: "10px 12px", border: "1px solid #3730a3", textAlign: "center" }}>
+                  <div>Period {i + 1}</div>
+                  <div style={{ fontSize: "11px", fontWeight: 400, opacity: 0.85 }}>{time}</div>
                 </th>
               ))}
             </tr>
           </thead>
 
           <tbody>
-            {days.map((dayName, dayIndex) => (
-              <tr key={dayName}>
-                <th className="day-cell">{dayName}</th>
-                {table[dayIndex].map((item, periodIndex) => (
-                  <td key={periodIndex}>
-                    <div className="subject-name">{item.subject}</div>
-                    <div className="teacher-name">{item.teacher}</div>
+            {table.map((row, d) => (
+              <tr key={row.day}>
+                <th style={{ padding: "12px", background: "#eef2ff", color: "#312e81", border: "1px solid #e2e8f0", textAlign: "left", fontWeight: 600 }}>{row.day}</th>
+
+                {row.periods.map((s, p) => (
+                  <td key={p} style={{ padding: "10px", border: "1px solid #e2e8f0", textAlign: "center", background: "#ffffff" }}>
+                    <div style={{ fontWeight: 600, color: "#0f172a" }}>{s}</div>
+                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                      {subs[d].periods[p] || assigned[d].periods[p]}
+                    </div>
+                    {subs[d].periods[p] && (
+                      <div style={{ fontSize: "11px", color: "#4f46e5", fontWeight: 600 }}>(Substitute)</div>
+                    )}
                   </td>
                 ))}
               </tr>
@@ -237,71 +356,105 @@ export default function StudentTimetable() {
         </table>
       </div>
 
-      <div className="break-info">
-        <div>
-          <strong>Short Break</strong>
-          <span>11:15 AM - 11:30 AM</span>
-        </div>
-        <div>
-          <strong>Lunch Break</strong>
-          <span>1:00 PM - 1:45 PM</span>
-        </div>
-      </div>
-
       {isAdmin && (
-        <div className="admin-panel">
-          <h3>Admin Timetable Controls</h3>
+        <div
+          style={{
+            marginTop: "24px",
+            padding: "20px",
+            background: "#f8fafc",
+            border: "1px solid #e2e8f0",
+            borderRadius: "10px",
+          }}
+        >
+          <h3 style={{ margin: "0 0 16px", fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>Admin Controls</h3>
 
-          <div className="admin-control">
-            <h4>Update Period</h4>
-            <select value={day} onChange={e => setDay(e.target.value)}>
-              {days.map(d => <option key={d}>{d}</option>)}
-            </select>
-            <select value={period} onChange={e => setPeriod(e.target.value)}>
-              {timings.map((_, i) => (
-                <option key={i} value={i}>Period {i + 1}</option>
-              ))}
-            </select>
-            <select
-              value={newSubject}
-              onChange={e => setNewSubject(e.target.value)}
-            >
-              {["English", "Maths", "Science", "Social", "Telugu", "Hindi", "Games"].map(s => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-            <button onClick={updatePeriod}>Update</button>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "14px", marginBottom: "16px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>Day</label>
+              <select
+                value={day}
+                onChange={e => setDay(e.target.value)}
+                style={{ padding: "9px 12px", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#ffffff", fontSize: "14px" }}
+              >
+                {days.map(d => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>Period</label>
+              <select
+                value={p1}
+                onChange={e => setP1(e.target.value)}
+                style={{ padding: "9px 12px", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#ffffff", fontSize: "14px" }}
+              >
+                {timings.map((_, i) => (
+                  <option key={i} value={i + 1}>
+                    Period {i + 1}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>Subject</label>
+              <select
+                value={subject}
+                onChange={e => setSubject(e.target.value)}
+                style={{ padding: "9px 12px", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#ffffff", fontSize: "14px" }}
+              >
+                {classSubjects.map(s => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>Swap With Period</label>
+              <select
+                value={p2}
+                onChange={e => setP2(e.target.value)}
+                style={{ padding: "9px 12px", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#ffffff", fontSize: "14px" }}
+              >
+                {timings.map((_, i) => (
+                  <option key={i} value={i + 1}>
+                    Period {i + 1}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div className="admin-control">
-            <h4>Swap Periods</h4>
-            <select value={day} onChange={e => setDay(e.target.value)}>
-              {days.map(d => <option key={d}>{d}</option>)}
-            </select>
-            <select
-              value={firstPeriod}
-              onChange={e => setFirstPeriod(e.target.value)}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+            <button
+              type="button"
+              onClick={updatePeriod}
+              style={{ padding: "9px 16px", borderRadius: "8px", border: "none", background: "#4f46e5", color: "#ffffff", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}
             >
-              {timings.map((_, i) => (
-                <option key={i} value={i}>Period {i + 1}</option>
-              ))}
-            </select>
-            <select
-              value={secondPeriod}
-              onChange={e => setSecondPeriod(e.target.value)}
+              Update Period
+            </button>
+            <button
+              type="button"
+              onClick={swapPeriods}
+              style={{ padding: "9px 16px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#ffffff", color: "#0f172a", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}
             >
-              {timings.map((_, i) => (
-                <option key={i} value={i}>Period {i + 1}</option>
-              ))}
-            </select>
-            <button onClick={swapPeriods}>Swap</button>
+              Swap Periods
+            </button>
+            <button
+              type="button"
+              onClick={resetTable}
+              style={{ padding: "9px 16px", borderRadius: "8px", border: "1px solid #fecdd3", background: "#fff1f2", color: "#e11d48", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}
+            >
+              Reset Timetable
+            </button>
           </div>
-
-          <button className="reset-button" onClick={resetTimetable}>
-            Reset Timetable
-          </button>
         </div>
       )}
     </div>
   );
-}
+} 
