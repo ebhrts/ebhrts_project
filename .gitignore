@@ -11,6 +11,7 @@ backend/.env
 
 # Backend
 backend/target/
+schoolmanagementbackend/target/
 
 # IDE files
 .vscode/

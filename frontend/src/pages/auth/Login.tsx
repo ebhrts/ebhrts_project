@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { GraduationCap, ArrowLeft, Lock, User, Mail, AlertCircle } from 'lucide-react';
+import { GraduationCap, ArrowLeft, Lock, User, Mail, AlertCircle, Phone, Eye, EyeOff } from 'lucide-react';
 import { loginUser } from '../../services/authService';
 
 type Role = 'ADMIN' | 'TEACHER' | 'STUDENT';
@@ -30,6 +30,7 @@ export const Login: React.FC = () => {
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<Role>('ADMIN');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -40,6 +41,7 @@ export const Login: React.FC = () => {
     setRole(selectedRole);
     setUsername('');
     setPassword('');
+    setShowPassword(false);
     setError('');
   };
 
@@ -64,16 +66,17 @@ export const Login: React.FC = () => {
         role,
       });
 
-      if (ok && data.success) {
+      if (ok && data.success && data.token) {
+        const userRole = (data.role || role).toUpperCase();
         const userSession = {
           username: data.username,
-          role: `ROLE_${data.role}`,
-          token: 'jwt-token-' + Date.now(),
+          role: `ROLE_${userRole}`,
+          token: data.token,
         };
         localStorage.setItem('user', JSON.stringify(userSession));
-        localStorage.setItem('token', userSession.token);
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('userRole', userRole);
 
-        const userRole = (data.role || role).toUpperCase();
         if (userRole === 'STUDENT') {
           navigate('/student');
         } else if (userRole === 'TEACHER') {
@@ -163,13 +166,21 @@ export const Login: React.FC = () => {
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password"
-                className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="w-full pl-9 pr-10 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
                 required
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 focus:outline-none"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 
@@ -181,6 +192,11 @@ export const Login: React.FC = () => {
             {loading ? 'Authenticating with Backend...' : 'Sign In'}
           </button>
         </form>
+
+        <div className="mt-5 pt-4 border-t border-slate-100 text-center text-xs text-slate-500 flex items-center justify-center gap-1.5">
+          <Phone className="w-3.5 h-3.5 text-indigo-600" />
+          <span>For any enquiries call: <strong className="text-slate-700">+91 98765 43210</strong></span>
+        </div>
       </div>
     </div>
   );

@@ -1,35 +1,89 @@
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import {
+  LayoutDashboard,
+  CalendarDays,
+  CalendarCheck,
+  Award,
+  Wallet,
+  Megaphone,
+  LogOut,
+} from "lucide-react";
+import EnquiryBanner from "../../components/common/EnquiryBanner";
+import "./students.css";
 
-import { Link, Outlet } from "react-router-dom";
-import "./StudentDashboard.css";
+interface StudentDashboardProps {
+  unreadNoticeCount?: number;
+}
 
-export default function StudentDashboard() {
+export default function StudentDashboard({
+  unreadNoticeCount = 0,
+}: StudentDashboardProps) {
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
+    localStorage.removeItem("userRole");
+    navigate("/");
+  };
+
   return (
     <div className="student-layout">
-
       <aside className="student-sidebar">
         <h2>Student Portal</h2>
 
         <nav className="student-nav">
-          <Link to="/student">Dashboard</Link>
-          <Link to="/student/notices">Notice Board</Link>
-          <Link to="/student/timetable">Timetable</Link>
-          <Link to="/student/attendance">Attendance</Link>
-          <Link to="/student/fees">Fees Details</Link>
-          <Link to="/student/results">Exam Result</Link>
+          <NavLink to="/student" end>
+            <LayoutDashboard size={18} />
+            <span>Dashboard</span>
+          </NavLink>
+          <NavLink to="/student/timetable">
+            <CalendarDays size={18} />
+            <span>Timetable</span>
+          </NavLink>
+          <NavLink to="/student/attendance">
+            <CalendarCheck size={18} />
+            <span>Attendance</span>
+          </NavLink>
+          <NavLink to="/student/results">
+            <Award size={18} />
+            <span>Exam Results</span>
+          </NavLink>
+          <NavLink to="/student/fees">
+            <Wallet size={18} />
+            <span>Fees Details</span>
+          </NavLink>
+          <NavLink to="/student/notices">
+            <Megaphone size={18} />
+            <span>Notice Board</span>
+            {unreadNoticeCount > 0 && (
+              <span
+                className="student-notice-badge"
+                aria-label={`${unreadNoticeCount} unread notices`}
+              >
+                {unreadNoticeCount > 99 ? "99+" : unreadNoticeCount}
+              </span>
+            )}
+          </NavLink>
         </nav>
 
         <button
+          type="button"
           className="student-logout"
-          onClick={() => alert("Logged out!")}
+          onClick={handleLogout}
+          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
         >
-          Logout
+          <LogOut size={18} />
+          <span>Logout</span>
         </button>
       </aside>
 
-      <main className="student-main">
-        <Outlet />
-      </main>
-
+      <div className="main-section">
+        <main className="student-main">
+          <Outlet />
+        </main>
+        <EnquiryBanner />
+      </div>
     </div>
   );
 }

@@ -9,8 +9,14 @@ export interface LoginPayload {
 export interface AuthResponse {
   success: boolean;
   message?: string;
+  token?: string;
   username?: string;
   role?: string;
+}
+
+export function getAuthHeaders(): HeadersInit {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export async function loginUser(payload: LoginPayload): Promise<{ ok: boolean; data: AuthResponse }> {

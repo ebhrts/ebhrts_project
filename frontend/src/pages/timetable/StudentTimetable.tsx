@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import "./timetable.css";
+import "./StudentTimetable.css";
 
 interface DaySchedule {
   day: string;
@@ -265,29 +266,29 @@ export default function StudentTimetable() {
 
   const classSubjects = ["9th", "10th"].includes(cls)
     ? [
-      "English",
-      "Maths",
-      "Physics",
-      "Biology",
-      "Social",
-      "Telugu",
-      "Hindi",
-      "Games"
-    ]
+        "English",
+        "Maths",
+        "Physics",
+        "Biology",
+        "Social",
+        "Telugu",
+        "Hindi",
+        "Games"
+      ]
     : subjects;
 
   return (
-    <div className="timetable-container" style={{ maxWidth: "1100px", margin: "0 auto", background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "24px", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "16px", marginBottom: "20px" }}>
+    <div className="student-timetable timetable-container" style={{ maxWidth: "1100px", margin: "0 auto", background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "24px", boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)" }}>
+      <div className="timetable-heading">
         <div>
-          <h2 style={{ margin: "0 0 4px", fontSize: "22px", fontWeight: 700, color: "#0f172a" }}>Student Timetable</h2>
-          <p style={{ margin: 0, fontSize: "14px", color: "#64748b" }}>
+          <h2>Student Timetable</h2>
+          <p>
             Annual Timetable • Monday to Saturday | Academic Year 2026-2027
           </p>
         </div>
 
         {isAdmin && (
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <div className="class-selector">
             <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>Select Class:</label>
             <select
               value={cls}
@@ -304,7 +305,7 @@ export default function StudentTimetable() {
         )}
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginBottom: "18px", padding: "12px 16px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", fontSize: "13px", color: "#475569" }}>
+      <div className="timetable-info">
         <span><strong style={{ color: "#0f172a" }}>Class:</strong> {cls}</span>
         <span>•</span>
         <span><strong style={{ color: "#0f172a" }}>Short Break:</strong> 11:15 AM - 11:30 AM</span>
@@ -312,8 +313,8 @@ export default function StudentTimetable() {
         <span><strong style={{ color: "#0f172a" }}>Lunch Break:</strong> 1:00 PM - 1:45 PM</span>
       </div>
 
-      <div style={{ overflowX: "auto" }}>
-        <table
+      <div className="timetable-table-container">
+        <table className="timetable-table"
           style={{
             width: "100%",
             borderCollapse: "collapse",
@@ -337,12 +338,12 @@ export default function StudentTimetable() {
           <tbody>
             {table.map((row, d) => (
               <tr key={row.day}>
-                <th style={{ padding: "12px", background: "#eef2ff", color: "#312e81", border: "1px solid #e2e8f0", textAlign: "left", fontWeight: 600 }}>{row.day}</th>
+                <th className="day-cell">{row.day}</th>
 
                 {row.periods.map((s, p) => (
                   <td key={p} style={{ padding: "10px", border: "1px solid #e2e8f0", textAlign: "center", background: "#ffffff" }}>
-                    <div style={{ fontWeight: 600, color: "#0f172a" }}>{s}</div>
-                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                    <div className="subject-name">{s}</div>
+                    <div className="teacher-name">
                       {subs[d].periods[p] || assigned[d].periods[p]}
                     </div>
                     {subs[d].periods[p] && (
@@ -357,18 +358,10 @@ export default function StudentTimetable() {
       </div>
 
       {isAdmin && (
-        <div
-          style={{
-            marginTop: "24px",
-            padding: "20px",
-            background: "#f8fafc",
-            border: "1px solid #e2e8f0",
-            borderRadius: "10px",
-          }}
-        >
-          <h3 style={{ margin: "0 0 16px", fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>Admin Controls</h3>
+        <div className="admin-panel">
+          <h3>Admin Controls</h3>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "14px", marginBottom: "16px" }}>
+          <div className="admin-control">
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
               <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>Day</label>
               <select
@@ -445,7 +438,7 @@ export default function StudentTimetable() {
             >
               Swap Periods
             </button>
-            <button
+            <button className="reset-button"
               type="button"
               onClick={resetTable}
               style={{ padding: "9px 16px", borderRadius: "8px", border: "1px solid #fecdd3", background: "#fff1f2", color: "#e11d48", fontSize: "13px", fontWeight: 600, cursor: "pointer" }}
@@ -457,4 +450,4 @@ export default function StudentTimetable() {
       )}
     </div>
   );
-} 
+}

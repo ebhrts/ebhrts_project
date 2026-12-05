@@ -1,12 +1,10 @@
 
 import { useEffect, useState } from "react";
-//import "./StudentAttendance.css";
-import "./StudentAttendance.css";
+//import "./attendance.css";
+import "./attendance.css";
 
-import {
-  getStudentAttendance,
-  type AttendanceData,
-} from "../attendance/attendanceService";
+import { getStudentAttendance } from "../../services/attendanceService";
+import type { AttendanceData } from "../../types/attendance";
 
 const monthNames = [
   "January", "February", "March", "April",
@@ -106,11 +104,11 @@ export default function StudentAttendance() {
         {student && (
           <div className="student-attendance-profile">
             <div className="student-attendance-avatar">
-              {student.name.charAt(0).toUpperCase()}
+              {student.name ? student.name.charAt(0).toUpperCase() : "S"}
             </div>
             <div>
-              <h3>{student.name}</h3>
-              <span>{student.className}</span>
+              <h3>{student.name || "Student"}</h3>
+              <span>{student.className || "—"}</span>
             </div>
           </div>
         )}
