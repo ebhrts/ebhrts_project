@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import "./fees.css";
 
 interface Payment {
@@ -17,31 +17,16 @@ interface Term {
 }
 
 export default function StudentFees() {
-  const [studentInfo, setStudentInfo] = useState({
+  const [studentInfo] = useState({
     name: "",
     studentId: "",
     className: "",
   });
-  const [tuitionFee, setTuitionFee] = useState(0);
-  const [transportFee, setTransportFee] = useState(0);
+  const [tuitionFee] = useState(0);
+  const [transportFee] = useState(0);
   const totalFee = tuitionFee + transportFee;
 
   const [terms, setTerms] = useState<Term[]>([]);
-
-  useEffect(() => {
-    fetch("http://localhost:8080/api/fees/student")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data) return;
-        if (data.student) setStudentInfo(data.student);
-        if (typeof data.tuitionFee === "number") setTuitionFee(data.tuitionFee);
-        if (typeof data.transportFee === "number") setTransportFee(data.transportFee);
-        if (Array.isArray(data.terms)) setTerms(data.terms);
-      })
-      .catch(() => {
-        // Backend not connected yet
-      });
-  }, []);
 
   const [selectedTerm, setSelectedTerm] = useState<number | null>(null);
   const [paymentAmount, setPaymentAmount] = useState("");

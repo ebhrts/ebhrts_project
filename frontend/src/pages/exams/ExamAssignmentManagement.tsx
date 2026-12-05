@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from "react";
 import type { Exam, ExamStatus } from "../../types/exam";
+import { getAuthHeaders } from "../../services/authService";
 import "./exams.css";
 
 const API_URL = "http://localhost:8080/api/exams";
@@ -26,22 +27,28 @@ const ExamAssignmentManagement: React.FC = () => {
 
     const [form, setForm] = useState(initialForm);
 
-    // Fetch exams from backend
+    // Fetch all exams
     const fetchExams = async () => {
         try {
             setLoading(true);
             setError("");
 
-            const response = await fetch(API_URL);
+            const response = await fetch(API_URL, {
+                method: "GET",
+                headers: getAuthHeaders(),
+            });
 
             if (!response.ok) {
-                throw new Error("Unable to fetch exams");
+                const message = await response.text();
+                throw new Error(message || "Unable to fetch exams");
             }
 
             const data: Exam[] = await response.json();
             setExams(data);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Something went wrong");
+            setError(
+                err instanceof Error ? err.message : "Something went wrong"
+            );
         } finally {
             setLoading(false);
         }
@@ -51,6 +58,7 @@ const ExamAssignmentManagement: React.FC = () => {
         fetchExams();
     }, []);
 
+    // Handle form changes
     const handleChange = (
         e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
     ) => {
@@ -60,6 +68,7 @@ const ExamAssignmentManagement: React.FC = () => {
         });
     };
 
+    // Reset form
     const resetForm = () => {
         setForm(initialForm);
         setEditingId(null);
@@ -67,10 +76,14 @@ const ExamAssignmentManagement: React.FC = () => {
     };
 
     // Add or update exam
-    const handleAddExam = async (e: React.FormEvent<HTMLFormElement>) => {
+    const handleAddExam = async (
+        e: React.FormEvent<HTMLFormElement>
+    ) => {
         e.preventDefault();
 
-        const existingExam = exams.find((exam) => exam.id === editingId);
+        const existingExam = exams.find(
+            (exam) => exam.id === editingId
+        );
 
         const examData = {
             name: form.name,
@@ -92,19 +105,23 @@ const ExamAssignmentManagement: React.FC = () => {
                     method: editingId ? "PUT" : "POST",
                     headers: {
                         "Content-Type": "application/json",
+                        ...getAuthHeaders(),
                     },
                     body: JSON.stringify(examData),
                 }
             );
 
             if (!response.ok) {
-                throw new Error(await response.text() || "Unable to save exam");
+                const message = await response.text();
+                throw new Error(message || "Unable to save exam");
             }
 
             await fetchExams();
             resetForm();
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to save exam");
+            setError(
+                err instanceof Error ? err.message : "Unable to save exam"
+            );
         }
     };
 
@@ -135,18 +152,23 @@ const ExamAssignmentManagement: React.FC = () => {
 
             const response = await fetch(`${API_URL}/${id}`, {
                 method: "DELETE",
+                headers: getAuthHeaders(),
             });
 
             if (!response.ok) {
-                throw new Error(await response.text() || "Unable to delete exam");
+                const message = await response.text();
+                throw new Error(message || "Unable to delete exam");
             }
 
             await fetchExams();
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Unable to delete exam");
+            setError(
+                err instanceof Error ? err.message : "Unable to delete exam"
+            );
         }
     };
 
+    // Search and status filtering
     const filteredExams = exams.filter((exam) => {
         const matchesSearch =
             exam.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -159,6 +181,7 @@ const ExamAssignmentManagement: React.FC = () => {
         return matchesSearch && matchesStatus;
     });
 
+    // Exam statistics
     const upcomingCount = exams.filter(
         (exam) => exam.status === "UPCOMING"
     ).length;
@@ -193,7 +216,9 @@ const ExamAssignmentManagement: React.FC = () => {
                 </button>
             </div>
 
-            {error && <p style={{ color: "red" }}>{error}</p>}
+            {error && (
+                <p style={{ color: "red" }}>{error}</p>
+            )}
 
             {/* Statistics */}
             <div className="exam-stats">
@@ -306,11 +331,18 @@ const ExamAssignmentManagement: React.FC = () => {
                         </div>
 
                         <div className="exam-form-actions">
-                            <button type="button" className="exam-cancel-btn" onClick={resetForm}>
+                            <button
+                                type="button"
+                                className="exam-cancel-btn"
+                                onClick={resetForm}
+                            >
                                 Cancel
                             </button>
 
-                            <button type="submit" className="exam-save-btn">
+                            <button
+                                type="submit"
+                                className="exam-save-btn"
+                            >
                                 {editingId ? "Update Exam" : "Save Exam"}
                             </button>
                         </div>
@@ -386,6 +418,7 @@ const ExamAssignmentManagement: React.FC = () => {
                                         <td>{exam.examDate}</td>
                                         <td>{exam.totalMarks}</td>
                                         <td>{exam.duration} min</td>
+
                                         <td>
                                             <span
                                                 className={`exam-status ${
@@ -399,6 +432,7 @@ const ExamAssignmentManagement: React.FC = () => {
                                                 {exam.status}
                                             </span>
                                         </td>
+
                                         <td>
                                             <button
                                                 className="exam-cancel-btn"

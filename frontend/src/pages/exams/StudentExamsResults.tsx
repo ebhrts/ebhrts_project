@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { getAuthHeaders } from "../../services/authService";
 import "./exams.css";
 
 type SubjectMark = {
@@ -27,17 +28,44 @@ function getGrade(percentage: number) {
 function StudentExamResults() {
   const [examResults, setExamResults] = useState<ExamResult[]>([]);
   const [selectedExam, setSelectedExam] = useState(0);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/exams/student")
+    fetch("http://localhost:8080/api/exams/student", {
+      headers: {
+        ...getAuthHeaders(),
+      },
+    })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (Array.isArray(data)) setExamResults(data);
       })
       .catch(() => {
         // Backend not connected yet
+      })
+      .finally(() => {
+        setLoading(false);
       });
   }, []);
+
+  if (loading) {
+    return (
+      <div className="student-exam-results">
+        <div className="student-result-header">
+          <div>
+            <h1>My Exam Results</h1>
+            <p>View your examination marks and academic performance.</p>
+          </div>
+        </div>
+        <div
+          className="student-result-select-panel"
+          style={{ textAlign: "center", padding: "48px 24px", color: "#64748b" }}
+        >
+          <p style={{ margin: 0 }}>Loading exam results...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (examResults.length === 0) {
     return (

@@ -1,5 +1,10 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Student } from "../../types/fees";
+import {
+  getTeacherStudentFees,
+  updateTeacherStudentFee,
+  type TeacherStudentFeeRecord,
+} from "../../services/fees";
 import "./fees.css";
 
 const formatCurrency = (amount: number) =>
@@ -26,81 +31,347 @@ const getStatus = (student: Student, term: number) => {
   return "Not Paid";
 };
 
+function mapRecordToStudent(record: TeacherStudentFeeRecord): Student {
+  const rowId =
+    record.studentId != null
+      ? String(record.studentId)
+      : record.admissionId != null
+        ? `ADM-${record.admissionId}`
+        : record.idCardNumber || "";
+
+  return {
+    id: rowId,
+    studentId: record.studentId,
+    admissionId: record.admissionId,
+    admissionNumber: record.admissionNumber || "",
+    idCardNumber: record.idCardNumber || "",
+    feeId: record.feeId,
+    academicYear: record.academicYear || "",
+    tuitionFee: Number(record.tuitionFee || 0),
+    transportFee: Number(record.transportFee || 0),
+    totalPaid: Number(record.totalPaid || 0),
+    pendingAmount: Number(record.pendingAmount || 0),
+    name: record.studentName || "",
+    className: record.className || "",
+    totalFee: Number(record.totalFee || 0),
+    termPayments: [
+      Number(record.term1Paid || 0),
+      Number(record.term2Paid || 0),
+      Number(record.term3Paid || 0),
+      Number(record.term4Paid || 0),
+    ],
+  };
+}
+
+function pickBestMatchingStudent(
+  records: TeacherStudentFeeRecord[],
+  query: string
+): TeacherStudentFeeRecord {
+  if (records.length === 1) return records[0];
+  const normalized = query.trim().toLowerCase();
+
+  return (
+    records.find(
+      (r) => r.studentId != null && String(r.studentId).toLowerCase() === normalized
+    ) ||
+    records.find(
+      (r) => (r.idCardNumber || "").trim().toLowerCase() === normalized
+    ) ||
+    records.find(
+      (r) =>
+        (r.admissionId != null &&
+          String(r.admissionId).toLowerCase() === normalized) ||
+        (r.admissionNumber || "").trim().toLowerCase() === normalized
+    ) ||
+    records[0]
+  );
+}
+
+function isSameStudentRecord(a: Student, b: Student): boolean {
+  if (a.id === b.id) return true;
+  if (a.studentId != null && b.studentId != null && a.studentId === b.studentId) {
+    return true;
+  }
+  if (
+    a.admissionId != null &&
+    b.admissionId != null &&
+    a.admissionId === b.admissionId
+  ) {
+    return true;
+  }
+  if (
+    a.idCardNumber &&
+    b.idCardNumber &&
+    a.idCardNumber.trim().toLowerCase() === b.idCardNumber.trim().toLowerCase()
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export default function TeacherFees() {
   const [students, setStudents] = useState<Student[]>([]);
+  const [loadingStudents, setLoadingStudents] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
+  // Section 1: Update Student Fee single search input & form state
   const [studentId, setStudentId] = useState("");
   const [annualFee, setAnnualFee] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [searchingStudent, setSearchingStudent] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [updatingFee, setUpdatingFee] = useState(false);
 
+  // Section 2: Global filters
   const [selectedClass, setSelectedClass] = useState("All Classes");
   const [selectedTerm, setSelectedTerm] = useState("1");
   const [selectedStatus, setSelectedStatus] = useState("All Statuses");
-  const [search, setSearch] = useState("");
 
-  const handleUpdateFee = () => {
-    const id = studentId.trim().toUpperCase();
+  // Section 3: Total All Students single search bar
+  const [search, setSearch] = useState("");
+  const [tableSearchResults, setTableSearchResults] = useState<Student[] | null>(
+    null
+  );
+  const [tableSearching, setTableSearching] = useState(false);
+
+  const loadAllStudents = useCallback(async () => {
+    setLoadingStudents(true);
+    setLoadError("");
+    try {
+      const data = await getTeacherStudentFees();
+      setStudents(Array.isArray(data) ? data.map(mapRecordToStudent) : []);
+      setTableSearchResults(null);
+    } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Failed to load student fee records."
+      );
+    } finally {
+      setLoadingStudents(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getTeacherStudentFees()
+      .then((data) => {
+        if (!active) return;
+        setStudents(Array.isArray(data) ? data.map(mapRecordToStudent) : []);
+        setTableSearchResults(null);
+        setLoadError("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Failed to load student fee records."
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingStudents(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSearchStudent = async () => {
+    const trimmedIdentifier = studentId.trim();
+
+    if (!trimmedIdentifier) {
+      setSearchError(
+        "Please enter Student ID, Admission ID, or ID Card Number."
+      );
+      setSelectedStudent(null);
+      return;
+    }
+
+    setSearchingStudent(true);
+    setSearchError("");
+    try {
+      const records = await getTeacherStudentFees({
+        query: trimmedIdentifier,
+      });
+      if (!Array.isArray(records) || records.length === 0) {
+        setSelectedStudent(null);
+        setSearchError("No student found matching the provided identifier.");
+        return;
+      }
+      const mapped = mapRecordToStudent(
+        pickBestMatchingStudent(records, trimmedIdentifier)
+      );
+      setSelectedStudent(mapped);
+      setAnnualFee(String(mapped.totalFee));
+      setAmountPaid(
+        String(
+          mapped.termPayments.reduce((sum, payment) => sum + payment, 0)
+        )
+      );
+    } catch (error) {
+      setSelectedStudent(null);
+      setSearchError(
+        error instanceof Error
+          ? error.message
+          : "No student found matching the provided identifier."
+      );
+    } finally {
+      setSearchingStudent(false);
+    }
+  };
+
+  const handleClearSearchForm = () => {
+    setStudentId("");
+    setAnnualFee("");
+    setAmountPaid("");
+    setSelectedStudent(null);
+    setSearchError("");
+  };
+
+  const handleUpdateFee = async () => {
+    const trimmedIdentifier = studentId.trim();
     const fee = Number(annualFee);
     const paid = Number(amountPaid);
 
-    if (!id || annualFee === "" || amountPaid === "") {
-      alert("Please enter Student ID, Total Fee and Amount Paid.");
-      return;
-    }
-
-    if (fee <= 0 || paid < 0 || paid > fee) {
-      alert("Please enter valid fee amounts.");
-      return;
-    }
-
-    const studentExists = students.some(
-      (student) => student.id.toUpperCase() === id
-    );
-
-    if (!studentExists) {
+    if (!trimmedIdentifier || annualFee === "" || amountPaid === "") {
       alert(
-        "Student not found. Student data must be loaded from the database first."
+        "Please enter Student ID / Admission ID / ID Card Number, Total Fee, and Amount Paid."
       );
       return;
     }
 
-    setStudents((previousStudents) =>
-      previousStudents.map((student) => {
-        if (student.id.toUpperCase() !== id) return student;
+    if (
+      fee < 0 ||
+      Number.isNaN(fee) ||
+      paid < 0 ||
+      Number.isNaN(paid) ||
+      paid > fee
+    ) {
+      alert("Please enter valid fee amounts.");
+      return;
+    }
 
-        const termAmount = fee / 4;
-        const updatedPayments = [0, 0, 0, 0];
+    setUpdatingFee(true);
+    setSearchError("");
+    try {
+      const updatePayload =
+        selectedStudent != null
+          ? {
+              studentId:
+                selectedStudent.studentId != null
+                  ? String(selectedStudent.studentId)
+                  : undefined,
+              admissionId:
+                selectedStudent.studentId == null &&
+                selectedStudent.admissionId != null
+                  ? String(selectedStudent.admissionId)
+                  : undefined,
+              idCardNumber:
+                selectedStudent.studentId == null &&
+                selectedStudent.admissionId == null
+                  ? selectedStudent.idCardNumber
+                  : undefined,
+              totalFee: fee,
+              amountPaid: paid,
+            }
+          : {
+              query: trimmedIdentifier,
+              totalFee: fee,
+              amountPaid: paid,
+            };
 
-        let remainingPaid = paid;
+      const updatedRecord = await updateTeacherStudentFee(updatePayload);
+      const updatedStudent = mapRecordToStudent(updatedRecord);
+      setSelectedStudent(updatedStudent);
 
-        for (let i = 0; i < 4; i++) {
-          updatedPayments[i] = Math.min(remainingPaid, termAmount);
-          remainingPaid -= updatedPayments[i];
+      setStudents((previousStudents) => {
+        const exists = previousStudents.some((s) =>
+          isSameStudentRecord(s, updatedStudent)
+        );
+        if (!exists) {
+          return [...previousStudents, updatedStudent];
         }
+        return previousStudents.map((s) =>
+          isSameStudentRecord(s, updatedStudent) ? updatedStudent : s
+        );
+      });
 
-        return {
-          ...student,
-          totalFee: fee,
-          termPayments: updatedPayments,
-        };
-      })
-    );
+      setTableSearchResults((previousResults) => {
+        if (!previousResults) return null;
+        return previousResults.map((s) =>
+          isSameStudentRecord(s, updatedStudent) ? updatedStudent : s
+        );
+      });
 
-    alert("Fee record updated successfully!");
+      alert("Fee record updated successfully!");
 
-    setStudentId("");
-    setAnnualFee("");
-    setAmountPaid("");
+      setStudentId("");
+      setAnnualFee("");
+      setAmountPaid("");
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to update fee record.";
+      setSearchError(message);
+      alert(message);
+    } finally {
+      setUpdatingFee(false);
+    }
   };
+
+  const handleTableSearch = async () => {
+    const trimmedSearch = search.trim();
+
+    if (!trimmedSearch) {
+      await loadAllStudents();
+      return;
+    }
+
+    setTableSearching(true);
+    setLoadError("");
+    try {
+      const data = await getTeacherStudentFees({
+        query: trimmedSearch,
+      });
+      setTableSearchResults(
+        Array.isArray(data) ? data.map(mapRecordToStudent) : []
+      );
+    } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Failed to search student fee records."
+      );
+    } finally {
+      setTableSearching(false);
+    }
+  };
+
+  const handleClearTableSearch = () => {
+    setSearch("");
+    setTableSearchResults(null);
+    void loadAllStudents();
+  };
+
+  const hasTableSearchQuery = Boolean(search.trim());
+  const activeTableSource =
+    hasTableSearchQuery && tableSearchResults !== null
+      ? tableSearchResults
+      : students;
 
   const filteredStudents = useMemo(() => {
     const term = Number(selectedTerm);
     const searchText = search.toLowerCase().trim();
 
-    return students.filter((student) => {
+    return activeTableSource.filter((student) => {
+      const normalizedStudentClass = (student.className || "").replace(/\D+/g, "");
       const classMatch =
         selectedClass === "All Classes" ||
-        student.className === selectedClass;
+        student.className === selectedClass ||
+        (normalizedStudentClass !== "" && normalizedStudentClass === selectedClass);
 
       const status = getStatus(student, term);
 
@@ -108,25 +379,42 @@ export default function TeacherFees() {
         selectedStatus === "All Statuses" ||
         status === selectedStatus;
 
+      const studentIdStr =
+        student.studentId != null
+          ? String(student.studentId).toLowerCase()
+          : "";
+      const admissionIdStr =
+        student.admissionId != null
+          ? String(student.admissionId).toLowerCase()
+          : "";
+      const admissionNumberStr = (student.admissionNumber || "").toLowerCase();
+      const idCardStr = (student.idCardNumber || "").toLowerCase();
+
       const searchMatch =
-        student.id.toLowerCase().includes(searchText) ||
-        student.name.toLowerCase().includes(searchText);
+        !searchText ||
+        studentIdStr === searchText ||
+        admissionIdStr === searchText ||
+        admissionNumberStr === searchText ||
+        idCardStr === searchText;
 
       return classMatch && statusMatch && searchMatch;
     });
-  }, [students, selectedClass, selectedTerm, selectedStatus, search]);
+  }, [activeTableSource, selectedClass, selectedTerm, selectedStatus, search]);
 
   const clearFilters = () => {
     setSelectedClass("All Classes");
     setSelectedTerm("1");
     setSelectedStatus("All Statuses");
     setSearch("");
+    setTableSearchResults(null);
+    void loadAllStudents();
   };
 
   const termNumber = Number(selectedTerm);
 
   return (
     <div className="teacher-fees-page">
+
       {/* HEADER */}
       <header className="teacher-fees-header">
         <div>
@@ -144,17 +432,139 @@ export default function TeacherFees() {
       <section className="teacher-fees-section">
         <h2>Update Student Fee</h2>
 
-        <div className="teacher-fees-form">
+        <div className="teacher-fees-form teacher-fees-search-block">
           <div className="teacher-fees-field full">
-            <label>Student ID</label>
-            <input
-              type="text"
-              placeholder="Enter Student ID"
-              value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
-            />
-          </div>
+            <label htmlFor="update-student-id">Student ID</label>
+            <div className="teacher-fees-search-row">
+              <input
+                id="update-student-id"
+                type="text"
+                placeholder="Enter Student ID / Admission ID / ID Card Number"
+                value={studentId}
+                onChange={(e) => {
+                  setStudentId(e.target.value);
+                  setSelectedStudent(null);
+                  setSearchError("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSearchStudent();
+                  }
+                }}
+              />
 
+              <button
+                type="button"
+                className="teacher-fees-primary-btn teacher-fees-inline-search-btn"
+                onClick={() => void handleSearchStudent()}
+                disabled={searchingStudent}
+              >
+                {searchingStudent ? "Searching..." : "Search Student"}
+              </button>
+
+              <button
+                type="button"
+                className="teacher-fees-search-clear"
+                onClick={handleClearSearchForm}
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {searchError && (
+          <div className="teacher-fees-alert error">{searchError}</div>
+        )}
+
+        {selectedStudent && (
+          <div className="teacher-fees-student-card">
+            <div className="teacher-fees-student-card-header">
+              <div>
+                <h3>{selectedStudent.name || "Student Record"}</h3>
+                <span>Matched Student &amp; Existing Fee Details</span>
+              </div>
+              {selectedStudent.academicYear && (
+                <span className="teacher-fees-year-badge">
+                  Academic Year: {selectedStudent.academicYear}
+                </span>
+              )}
+            </div>
+
+            <div className="teacher-fees-student-meta">
+              <div>
+                <span>Student Name</span>
+                <strong>{selectedStudent.name || "—"}</strong>
+              </div>
+              <div>
+                <span>Student ID</span>
+                <strong>
+                  {selectedStudent.studentId != null
+                    ? selectedStudent.studentId
+                    : "—"}
+                </strong>
+              </div>
+              <div>
+                <span>Admission ID</span>
+                <strong>
+                  {selectedStudent.admissionId != null
+                    ? selectedStudent.admissionId
+                    : selectedStudent.admissionNumber || "—"}
+                </strong>
+              </div>
+              <div>
+                <span>ID Card Number</span>
+                <strong>{selectedStudent.idCardNumber || "—"}</strong>
+              </div>
+              <div>
+                <span>Class</span>
+                <strong>{selectedStudent.className || "—"}</strong>
+              </div>
+              <div>
+                <span>Total Annual Fee</span>
+                <strong>{formatCurrency(selectedStudent.totalFee)}</strong>
+              </div>
+              <div>
+                <span>Total Paid</span>
+                <strong className="teacher-fees-paid">
+                  {formatCurrency(
+                    selectedStudent.termPayments.reduce(
+                      (sum, payment) => sum + payment,
+                      0
+                    )
+                  )}
+                </strong>
+              </div>
+              <div>
+                <span>Pending Due</span>
+                <strong className="teacher-fees-due">
+                  {formatCurrency(
+                    Math.max(
+                      selectedStudent.totalFee -
+                        selectedStudent.termPayments.reduce(
+                          (sum, payment) => sum + payment,
+                          0
+                        ),
+                      0
+                    )
+                  )}
+                </strong>
+              </div>
+            </div>
+
+            <div className="teacher-fees-terms-breakdown">
+              {selectedStudent.termPayments.map((paid, index) => (
+                <div key={index} className="teacher-fees-term-chip">
+                  <span>Term {index + 1} Paid</span>
+                  <strong>{formatCurrency(paid)}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="teacher-fees-form">
           <div className="teacher-fees-field">
             <label>Total Annual Fee (₹)</label>
             <input
@@ -180,13 +590,14 @@ export default function TeacherFees() {
 
         <button
           className="teacher-fees-primary-btn"
-          onClick={handleUpdateFee}
+          onClick={() => void handleUpdateFee()}
+          disabled={updatingFee}
         >
-          Update Fee Record
+          {updatingFee ? "Updating..." : "Update Fee Record"}
         </button>
       </section>
 
-      {/* FILTERS */}
+      {/* GLOBAL FEE MANAGEMENT */}
       <section className="teacher-fees-section">
         <h2>🔍 Global Fee Management &amp; Filtering</h2>
 
@@ -247,7 +658,7 @@ export default function TeacherFees() {
         </div>
       </section>
 
-      {/* STUDENT TABLE */}
+      {/* STUDENT FEE TABLE */}
       <section className="teacher-fees-section teacher-fees-table-section">
         <h2>
           Total All Students (Term {termNumber}): {filteredStudents.length}
@@ -260,18 +671,41 @@ export default function TeacherFees() {
         <div className="teacher-fees-search-row">
           <input
             type="text"
-            placeholder="🔍 Search by Student ID or Name"
+            placeholder="Search by Student ID / Admission ID / ID Card Number"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setTableSearchResults(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void handleTableSearch();
+              }
+            }}
           />
 
           <button
+            type="button"
+            className="teacher-fees-primary-btn teacher-fees-inline-search-btn"
+            onClick={() => void handleTableSearch()}
+            disabled={tableSearching}
+          >
+            {tableSearching ? "Searching..." : "Search"}
+          </button>
+
+          <button
+            type="button"
             className="teacher-fees-search-clear"
-            onClick={() => setSearch("")}
+            onClick={handleClearTableSearch}
           >
             Clear
           </button>
         </div>
+
+        {loadError && (
+          <div className="teacher-fees-alert error">{loadError}</div>
+        )}
 
         <div className="teacher-fees-table-wrapper">
           <table className="teacher-fees-table">
@@ -279,6 +713,8 @@ export default function TeacherFees() {
               <tr>
                 <th>Student ID</th>
                 <th>Student Name</th>
+                <th>Class</th>
+                <th>Total Annual Fee</th>
                 <th>Term Fee</th>
                 <th>Paid</th>
                 <th>Due</th>
@@ -296,8 +732,18 @@ export default function TeacherFees() {
 
                 return (
                   <tr key={student.id}>
-                    <td>{student.id}</td>
+                    <td>
+                      {student.studentId != null ? student.studentId : "—"}
+                    </td>
+
                     <td>{student.name}</td>
+
+                    {/* NEW: CLASS */}
+                    <td>{student.className || "—"}</td>
+
+                    {/* NEW: TOTAL ANNUAL FEE */}
+                    <td>{formatCurrency(student.totalFee)}</td>
+
                     <td>{formatCurrency(termFee)}</td>
 
                     <td className="teacher-fees-paid">
@@ -326,7 +772,15 @@ export default function TeacherFees() {
                       <button
                         className="teacher-fees-edit-btn"
                         onClick={() => {
-                          setStudentId(student.id);
+                          setSelectedStudent(student);
+                          setSearchError("");
+                          setStudentId(
+                            student.studentId != null
+                              ? String(student.studentId)
+                              : student.admissionId != null
+                                ? String(student.admissionId)
+                                : student.idCardNumber || ""
+                          );
                           setAnnualFee(String(student.totalFee));
                           setAmountPaid(
                             String(
@@ -347,10 +801,16 @@ export default function TeacherFees() {
 
               {filteredStudents.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="teacher-fees-empty">
-                    {students.length === 0
-                      ? "No student fee records available. Student data will appear here once loaded."
-                      : "No students found for the selected filters."}
+                  <td colSpan={9} className="teacher-fees-empty">
+                    {loadingStudents
+                      ? "Loading student fee records..."
+                      : loadError
+                        ? "Unable to load student fee records."
+                        : hasTableSearchQuery
+                          ? "No student found matching the provided identifier."
+                          : students.length === 0
+                            ? "No student fee records available."
+                            : "No students found for the selected filters."}
                   </td>
                 </tr>
               )}
