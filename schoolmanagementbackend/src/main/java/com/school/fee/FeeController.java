@@ -87,4 +87,25 @@ public class FeeController {
 
         return ResponseEntity.ok(feeService.getPendingFees());
     }
+
+    // Teacher Fee Management: list or filter students by single query or optional Student ID, Admission ID, or ID Card Number
+    @GetMapping("/teacher/students")
+    public ResponseEntity<List<TeacherStudentFeeDto>> getTeacherStudentFees(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String studentId,
+            @RequestParam(required = false) String admissionId,
+            @RequestParam(required = false) String idCardNumber) {
+
+        return ResponseEntity.ok(
+                feeService.searchTeacherStudentFees(query, studentId, admissionId, idCardNumber));
+    }
+
+    // Teacher Fee Management: create or update student fee record using any identifier
+    @PutMapping("/teacher/update")
+    public ResponseEntity<TeacherStudentFeeDto> updateTeacherStudentFee(
+            @RequestBody TeacherUpdateFeeRequest request) {
+
+        return ResponseEntity.ok(
+                feeService.updateTeacherStudentFee(request));
+    }
 }

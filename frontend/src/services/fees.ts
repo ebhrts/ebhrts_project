@@ -1,3 +1,4 @@
+import { getAuthHeaders } from "./authService";
 
 const API_URL = "http://localhost:8080/api/fees";
 
@@ -55,14 +56,31 @@ async function apiRequest<T>(
     ...options,
     headers: {
       "Content-Type": "application/json",
+      ...getAuthHeaders(),
       ...options.headers,
     },
   });
 
   if (!response.ok) {
-    const errorMessage = await response.text();
+    const errorText = await response.text();
+    let parsedMessage = errorText;
+
+    try {
+      const parsed = JSON.parse(errorText);
+      const detail =
+        (typeof parsed?.message === "string" && parsed.message) ||
+        (typeof parsed?.detail === "string" && parsed.detail) ||
+        (typeof parsed?.error === "string" && parsed.error);
+
+      if (detail) {
+        parsedMessage = detail;
+      }
+    } catch {
+      // Keep raw response text when body is not JSON
+    }
+
     throw new Error(
-      errorMessage || `Request failed: ${response.status}`
+      parsedMessage || `Request failed: ${response.status}`
     );
   }
 
@@ -123,3 +141,90 @@ export const getPaymentHistory = (feeId: number) =>
 // 8. Get Pending Fees
 export const getPendingFees = () =>
   apiRequest<StudentFee[]>("/pending");
+
+// ===============================
+// TEACHER FEE MANAGEMENT APIs
+// ===============================
+
+export interface TeacherStudentFeeRecord {
+  studentId: number | null;
+  admissionId: number | null;
+  admissionNumber: string | null;
+  idCardNumber: string | null;
+  studentName: string;
+  className: string;
+  feeId: number | null;
+  academicYear: string | null;
+  tuitionFee: number;
+  transportFee: number;
+  totalFee: number;
+  term1Paid: number;
+  term2Paid: number;
+  term3Paid: number;
+  term4Paid: number;
+  totalPaid: number;
+  pendingAmount: number;
+}
+
+export interface TeacherStudentSearchParams {
+  query?: string;
+  studentId?: string;
+  admissionId?: string;
+  idCardNumber?: string;
+}
+
+export interface TeacherUpdateFeeRequest {
+  query?: string;
+  studentId?: string;
+  admissionId?: string;
+  idCardNumber?: string;
+  totalFee: number;
+  amountPaid: number;
+}
+
+function buildTeacherSearchQuery(
+  params?: TeacherStudentSearchParams
+): string {
+  if (!params) {
+    return "";
+  }
+
+  const query = new URLSearchParams();
+
+  if (params.query?.trim()) {
+    query.set("query", params.query.trim());
+  }
+
+  if (params.studentId?.trim()) {
+    query.set("studentId", params.studentId.trim());
+  }
+
+  if (params.admissionId?.trim()) {
+    query.set("admissionId", params.admissionId.trim());
+  }
+
+  if (params.idCardNumber?.trim()) {
+    query.set("idCardNumber", params.idCardNumber.trim());
+  }
+
+  const qs = query.toString();
+  return qs ? `?${qs}` : "";
+}
+
+// Search teacher fee records using Student ID, Admission ID,
+// ID Card Number, or a general search query.
+export const getTeacherStudentFees = (
+  params?: TeacherStudentSearchParams
+) =>
+  apiRequest<TeacherStudentFeeRecord[]>(
+    `/teacher/students${buildTeacherSearchQuery(params)}`
+  );
+
+// Update a student's fee details.
+export const updateTeacherStudentFee = (
+  data: TeacherUpdateFeeRequest
+) =>
+  apiRequest<TeacherStudentFeeRecord>("/teacher/update", {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
