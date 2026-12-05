@@ -1,10 +1,8 @@
 
 import React, { useEffect, useState } from "react";
 import type { Exam, ExamStatus } from "../../types/exam";
-import { getAuthHeaders } from "../../services/authService";
+import { createExam, deleteExam, getExams, updateExam } from "../../services/examService";
 import "./exams.css";
-
-const API_URL = "http://localhost:8080/api/exams";
 
 const ExamAssignmentManagement: React.FC = () => {
     const [exams, setExams] = useState<Exam[]>([]);
@@ -33,17 +31,7 @@ const ExamAssignmentManagement: React.FC = () => {
             setLoading(true);
             setError("");
 
-            const response = await fetch(API_URL, {
-                method: "GET",
-                headers: getAuthHeaders(),
-            });
-
-            if (!response.ok) {
-                const message = await response.text();
-                throw new Error(message || "Unable to fetch exams");
-            }
-
-            const data: Exam[] = await response.json();
+            const data = await getExams();
             setExams(data);
         } catch (err) {
             setError(
@@ -99,21 +87,10 @@ const ExamAssignmentManagement: React.FC = () => {
         try {
             setError("");
 
-            const response = await fetch(
-                editingId ? `${API_URL}/${editingId}` : API_URL,
-                {
-                    method: editingId ? "PUT" : "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        ...getAuthHeaders(),
-                    },
-                    body: JSON.stringify(examData),
-                }
-            );
-
-            if (!response.ok) {
-                const message = await response.text();
-                throw new Error(message || "Unable to save exam");
+            if (editingId) {
+                await updateExam(editingId, examData);
+            } else {
+                await createExam(examData);
             }
 
             await fetchExams();
@@ -150,15 +127,7 @@ const ExamAssignmentManagement: React.FC = () => {
         try {
             setError("");
 
-            const response = await fetch(`${API_URL}/${id}`, {
-                method: "DELETE",
-                headers: getAuthHeaders(),
-            });
-
-            if (!response.ok) {
-                const message = await response.text();
-                throw new Error(message || "Unable to delete exam");
-            }
+            await deleteExam(id);
 
             await fetchExams();
         } catch (err) {

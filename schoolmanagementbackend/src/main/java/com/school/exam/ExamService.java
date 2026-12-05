@@ -196,7 +196,9 @@ public class ExamService {
         if (insertCols.isEmpty()) {
             return;
         }
-        String colList = String.join(", ", insertCols);
+        String colList = insertCols.stream()
+                .map(c -> "class".equalsIgnoreCase(c) ? "\"class\"" : c)
+                .collect(Collectors.joining(", "));
         String placeholders = insertCols.stream().map(c -> "?").collect(Collectors.joining(", "));
         String sql = "INSERT INTO students (" + colList + ") VALUES (" + placeholders + ")";
         jdbcTemplate.update(sql, insertVals.toArray());
@@ -231,11 +233,45 @@ public class ExamService {
         }
 
         List<Admission> admissions = admissionRepository.findAll();
+        Map<Long, String> existingClassByAdmissionId = new HashMap<>();
+        Map<String, String> existingClassByCard = new HashMap<>();
+        for (Map<String, Object> row : existingRows) {
+            String rowClass = firstNonBlank(row.get("class_name"), row.get("class"));
+            if (row.get("admission_id") instanceof Number n) {
+                existingClassByAdmissionId.put(n.longValue(), rowClass);
+            }
+            String card = firstNonBlank(row.get("id_card_number"), row.get("admission_number"));
+            if (!card.isEmpty()) {
+                existingClassByCard.put(card, rowClass);
+            }
+        }
+
         for (Admission admission : admissions) {
             String cardNo = admission.getIdCardNumber();
             boolean alreadyExists = existingAdmissionIds.contains(admission.getId())
                     || (cardNo != null && !cardNo.isBlank() && existingCardNumbers.contains(cardNo));
             if (alreadyExists) {
+                String admClass = admission.getStudentClass();
+                if (admClass != null && !admClass.isBlank()) {
+                    String currentClass = existingClassByAdmissionId.getOrDefault(
+                            admission.getId(),
+                            cardNo != null ? existingClassByCard.getOrDefault(cardNo, "") : ""
+                    );
+                    if (currentClass.isBlank()) {
+                        if (cols.contains("class")) {
+                            jdbcTemplate.update(
+                                    "UPDATE students SET \"class\" = ? WHERE admission_id = ? OR id_card_number = ?",
+                                    admClass, admission.getId(), cardNo
+                            );
+                        }
+                        if (cols.contains("class_name")) {
+                            jdbcTemplate.update(
+                                    "UPDATE students SET class_name = ? WHERE admission_id = ? OR id_card_number = ?",
+                                    admClass, admission.getId(), cardNo
+                            );
+                        }
+                    }
+                }
                 continue;
             }
 
@@ -246,6 +282,8 @@ public class ExamService {
             values.put("roll_number", cardNo);
             values.put("first_name", admission.getFirstName());
             values.put("last_name", admission.getLastName());
+            values.put("class", admission.getStudentClass());
+            values.put("class_name", admission.getStudentClass());
             values.put("date_of_birth", admission.getDateOfBirth() != null ? Date.valueOf(admission.getDateOfBirth()) : null);
             values.put("gender", admission.getGender());
             values.put("phone", admission.getPhoneNumber());
@@ -315,17 +353,17 @@ public class ExamService {
                         (first, second) -> second
                 ));
 
+        String targetClass = normalizeClassName(exam.getClassName());
         List<ExamStudentMarkDto> result = new ArrayList<>();
         for (Map<String, Object> row : studentRows) {
             Long studentId = ((Number) row.get("id")).longValue();
-            String rowClass = row.get("class_name") != null ? String.valueOf(row.get("class_name")) : null;
-            String rowSection = row.get("section") != null ? String.valueOf(row.get("section")) : null;
+            String rowClass = firstNonBlank(row.get("class_name"), row.get("class"));
+            String rowSection = firstNonBlank(row.get("section"));
 
-            boolean classMatches = rowClass == null || rowClass.isBlank()
-                    || rowClass.equalsIgnoreCase(exam.getClassName());
-            boolean sectionMatches = rowSection == null || rowSection.isBlank()
-                    || rowSection.equalsIgnoreCase(exam.getSection());
-            if (!classMatches || !sectionMatches) {
+            if (rowClass.isEmpty() || !normalizeClassName(rowClass).equals(targetClass)) {
+                continue;
+            }
+            if (!rowSection.isEmpty() && !rowSection.equalsIgnoreCase(exam.getSection())) {
                 continue;
             }
 
@@ -347,8 +385,8 @@ public class ExamService {
                 fullName = String.valueOf(row.get("full_name"));
             }
             dto.setStudentName(fullName.isEmpty() ? "Student #" + studentId : fullName);
-            dto.setClassName(rowClass != null && !rowClass.isBlank() ? rowClass : exam.getClassName());
-            dto.setSection(rowSection != null && !rowSection.isBlank() ? rowSection : exam.getSection());
+            dto.setClassName(!rowClass.isEmpty() ? rowClass : exam.getClassName());
+            dto.setSection(!rowSection.isEmpty() ? rowSection : exam.getSection());
             dto.setTotalMarks(exam.getTotalMarks());
 
             ExamMark existingMark = marksByStudent.get(studentId);
@@ -363,6 +401,17 @@ public class ExamService {
         }
 
         return result;
+    }
+
+    private String normalizeClassName(String value) {
+        if (value == null) {
+            return "";
+        }
+        String normalized = value.trim().toLowerCase()
+                .replaceAll("^(class|grade)\\s*", "")
+                .replaceAll("(\\d+)(st|nd|rd|th)\\b", "$1")
+                .trim();
+        return normalized;
     }
 
     private String firstNonBlank(Object... candidates) {
