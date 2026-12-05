@@ -226,7 +226,16 @@ export const App: React.FC = () => {
               <Route index element={<AdminDashboard />} />
               <Route path="admission-form" element={<AdmissionForm />} />
               <Route path="details" element={<AdminDetails />} />
-              <Route path="timetable" element={<StudentTimetable />} />
+              {/* Admin sees both timetables */}
+              <Route
+                path="timetable"
+                element={
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                    <StudentTimetable />
+                    <TeacherTimetable />
+                  </div>
+                }
+              />
               <Route
                 path="notice-board"
                 element={
