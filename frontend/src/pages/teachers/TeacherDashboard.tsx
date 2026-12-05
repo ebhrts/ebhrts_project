@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
+  Users,
   CalendarDays,
   CalendarCheck,
   ClipboardList,
@@ -37,6 +38,11 @@ export default function TeacherDashboard({
           <NavLink to="/teacher" end>
             <LayoutDashboard size={18} />
             <span>Dashboard</span>
+          </NavLink>
+
+          <NavLink to="/teacher/students">
+            <Users size={18} />
+            <span>My Class</span>
           </NavLink>
 
           <NavLink to="/teacher/schedule">
