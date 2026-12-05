@@ -228,3 +228,19 @@ export const updateTeacherStudentFee = (
     method: "PUT",
     body: JSON.stringify(data),
   });
+
+export interface CurrentStudentProfile {
+  id: number;
+  firstName?: string;
+  lastName?: string;
+  idNumber?: string;
+  studentClass?: string;
+}
+
+export async function getCurrentStudentForFees(): Promise<CurrentStudentProfile | null> {
+  const response = await fetch("http://localhost:8080/api/students/me", {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) return null;
+  return response.json();
+}
