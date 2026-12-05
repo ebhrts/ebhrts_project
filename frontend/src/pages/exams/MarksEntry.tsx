@@ -1,22 +1,12 @@
 import React, { useEffect, useState } from "react";
 import type { Exam } from "../../types/exam";
-import { getAuthHeaders } from "../../services/authService";
+import {
+  getExams,
+  getStudentsForExam,
+  saveMarksBatch,
+  type StudentMarkRow,
+} from "../../services/examService";
 import "./exams.css";
-
-const API_URL = "http://localhost:8080/api/exams";
-
-interface StudentMarkRow {
-  studentId: number;
-  rollNumber: string;
-  studentName: string;
-  className: string;
-  section: string;
-  marksObtained: number | null;
-  totalMarks: number;
-  percentage: number | null;
-  grade: string | null;
-  remarks: string | null;
-}
 
 interface MarksEntryProps {
   initialExamId?: number;
@@ -47,16 +37,8 @@ const MarksEntry: React.FC<MarksEntryProps> = ({ initialExamId }) => {
       try {
         setLoading(true);
         setError("");
-        const response = await fetch(API_URL, {
-          headers: {
-            ...getAuthHeaders(),
-          },
-        });
-        if (!response.ok) {
-          throw new Error("Unable to load examinations");
-        }
-        const data: Exam[] = await response.json();
-        setExams(Array.isArray(data) ? data : []);
+        const data = await getExams();
+        setExams(data);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Something went wrong");
       } finally {
@@ -78,24 +60,7 @@ const MarksEntry: React.FC<MarksEntryProps> = ({ initialExamId }) => {
     try {
       setStudentsLoading(true);
       setError("");
-      const response = await fetch(`${API_URL}/${examId}/students`, {
-        headers: {
-          ...getAuthHeaders(),
-        },
-      });
-      if (!response.ok) {
-        const text = await response.text();
-        let message = text;
-        try {
-          const parsed = JSON.parse(text);
-          if (parsed?.message) message = parsed.message;
-        } catch {
-          // keep raw text
-        }
-        throw new Error(message || "Unable to load students for this exam");
-      }
-      const data: StudentMarkRow[] = await response.json();
-      const rows = Array.isArray(data) ? data : [];
+      const rows = await getStudentsForExam(examId);
       setStudents(rows);
 
       const nextMarks: Record<number, string> = {};
@@ -167,19 +132,7 @@ const MarksEntry: React.FC<MarksEntryProps> = ({ initialExamId }) => {
 
     try {
       setSaving(true);
-      const response = await fetch(`${API_URL}/${selectedExam.id}/marks/batch`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...getAuthHeaders(),
-        },
-        body: JSON.stringify(entries),
-      });
-
-      if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || "Unable to save marks");
-      }
+      await saveMarksBatch(selectedExam.id, entries);
 
       await loadStudentsForExam(String(selectedExam.id));
       setSuccessMessage("Marks saved successfully.");
