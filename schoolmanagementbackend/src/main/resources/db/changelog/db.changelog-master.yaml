@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/changes/003-update-admissions-students.sql
   - include:
       file: db/changelog/changes/004-add-password-to-admissions.sql
+  - include:
+      file: db/changelog/changes/005-align-admission-student-schema.sql

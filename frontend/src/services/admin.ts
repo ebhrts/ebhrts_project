@@ -106,3 +106,15 @@ export async function getAdmissionById(id: string | number) {
   if (!response.ok) return null;
   return response.json();
 }
+
+export async function approveAdmission(id: string | number) {
+  const response = await fetch(`${ADMISSIONS_URL}/${id}/approve`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || 'Failed to approve admission.');
+  }
+  return data;
+}
