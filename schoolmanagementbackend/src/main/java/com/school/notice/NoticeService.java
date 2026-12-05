@@ -1,5 +1,6 @@
 package com.school.notice;
 
+import com.school.common.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +58,9 @@ public class NoticeService {
 
     @Transactional
     public void deleteNotice(Long id) {
+        if (!noticeRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Notice not found with id: " + id);
+        }
         noticeRepository.deleteById(id);
     }
 
@@ -80,9 +84,10 @@ public class NoticeService {
 
     @Transactional
     public void deleteAttachment(Long attachmentId) {
-        noticeRepository.findByAttachmentsId(attachmentId).ifPresent(notice -> {
-            notice.getAttachments().removeIf(att -> att.getId().equals(attachmentId));
-            noticeRepository.save(notice);
-        });
+        Notice notice = noticeRepository.findByAttachmentsId(attachmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Notice attachment not found with id: " + attachmentId));
+        notice.getAttachments().removeIf(att -> att.getId().equals(attachmentId));
+        noticeRepository.save(notice);
     }
 }

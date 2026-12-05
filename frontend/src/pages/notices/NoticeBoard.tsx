@@ -23,7 +23,9 @@ export const NoticeBoard: React.FC<NoticeBoardProps> = ({
 
   const sortedNotices = useMemo(() => {
     return [...notices].sort((a, b) => {
-      return new Date(b.publishedDate).getTime() - new Date(a.publishedDate).getTime();
+      const dateDiff =
+        new Date(b.publishedDate).getTime() - new Date(a.publishedDate).getTime();
+      return dateDiff !== 0 ? dateDiff : b.id - a.id;
     });
   }, [notices]);
 

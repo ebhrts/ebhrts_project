@@ -17,7 +17,7 @@ public class Notice {
 
     @NotBlank(message = "Notice title is required")
     @Size(min = 3, max = 150, message = "Title must be between 3 and 150 characters")
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false, length = 150)
     private String title;
 
     @NotBlank(message = "Notice content is required")

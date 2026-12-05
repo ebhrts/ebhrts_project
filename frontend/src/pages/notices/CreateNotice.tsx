@@ -49,6 +49,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingPublishedDate, setEditingPublishedDate] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<Category>('EVENT');
   const [venue, setVenue] = useState('');
@@ -85,6 +86,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
 
   const resetForm = () => {
     setEditingId(null);
+    setEditingPublishedDate(null);
     setTitle('');
     setCategory('EVENT');
     setVenue('');
@@ -103,6 +105,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
 
   const openEditModal = (notice: Notice) => {
     setEditingId(notice.id);
+    setEditingPublishedDate(notice.publishedDate);
     setTitle(notice.title);
     setCategory(notice.category);
     setVenue(notice.venue || '');
@@ -120,11 +123,15 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
     resetForm();
   };
 
-  const handleDeleteClick = (id: number) => {
+  const handleDeleteClick = async (id: number) => {
     if (window.confirm('Are you sure you want to delete this notice?')) {
-      onDeleteNotice(id);
-      if (editingId === id) {
-        closeModal();
+      try {
+        await onDeleteNotice(id);
+        if (editingId === id) {
+          closeModal();
+        }
+      } catch (err) {
+        alert(err instanceof Error ? err.message : 'Failed to delete notice.');
       }
     }
   };
@@ -168,7 +175,10 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
         category,
         venue: category === 'EVENT' && venue.trim() ? venue.trim() : undefined,
         content: content.trim(),
-        publishedDate: getCurrentDate(),
+        publishedDate:
+          editingId !== null && editingPublishedDate
+            ? editingPublishedDate
+            : getCurrentDate(),
         attachments,
       };
 
