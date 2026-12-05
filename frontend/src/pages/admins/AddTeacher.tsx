@@ -3,13 +3,13 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, UserPlus } from "lucide-react";
 
-import type { TeacherFormData } from "../../types/Teacher";
+import type { Teacher, TeacherFormData } from "../../types/Teacher";
 import { subjectCategories, schoolClasses } from "../../types/teacherData";
-import { createTeacher } from "../../services/admin";
+import { createTeacher } from "../../services/teacher";
 import "./admins.css";
 
 interface AddTeacherProps {
-  onAddTeacher: (teacher: TeacherFormData) => void;
+  onAddTeacher: (teacher: Teacher) => void;
 }
 
 function AddTeacher({ onAddTeacher }: AddTeacherProps) {
@@ -60,8 +60,8 @@ function AddTeacher({ onAddTeacher }: AddTeacherProps) {
     }
 
     try {
-      await createTeacher(form as unknown as Record<string, unknown>);
-      onAddTeacher(form);
+      const savedTeacher = await createTeacher(form as unknown as Record<string, unknown>);
+      onAddTeacher(savedTeacher);
       navigate("/admin/teachers");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add teacher");

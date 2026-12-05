@@ -1,5 +1,15 @@
 export interface Student {
     id: string;
+    studentId?: number | null;
+    admissionId?: number | null;
+    admissionNumber?: string;
+    idCardNumber?: string;
+    feeId?: number | null;
+    academicYear?: string;
+    tuitionFee?: number;
+    transportFee?: number;
+    totalPaid?: number;
+    pendingAmount?: number;
     name: string;
     className: string;
     totalFee: number;

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 import type { Teacher } from "../../types/Teacher";
-import { getTeachers } from "../../services/teacher";
+import { deleteTeacher, getTeachers } from "../../services/teacher";
 import "./admins.css";
 
 interface TeacherDirectoryProps {
@@ -44,21 +44,25 @@ function TeacherDirectory({
 
   const [search, setSearch] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("All");
-  const [teacherList, setTeacherList] = useState<Teacher[]>(teachers);
+  const [fetchedTeachers, setFetchedTeachers] = useState<Teacher[] | null>(null);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
-    setTeacherList(teachers);
-  }, [teachers]);
-
-  useEffect(() => {
+    let cancelled = false;
     getTeachers()
       .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setTeacherList(data);
+        if (!cancelled && Array.isArray(data)) {
+          setFetchedTeachers(data);
         }
       })
       .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const teacherList = fetchedTeachers ?? teachers;
 
   const filteredTeachers = useMemo(() => {
     return teacherList.filter((teacher) => {
@@ -81,13 +85,24 @@ function TeacherDirectory({
     });
   }, [teacherList, search, selectedSubject]);
 
-  const handleDelete = (teacher: Teacher) => {
+  const handleDelete = async (teacher: Teacher) => {
     const confirmed = window.confirm(
       `Are you sure you want to delete ${teacher.fullName}?`
     );
 
-    if (confirmed) {
+    if (!confirmed) return;
+
+    setDeleteError("");
+    try {
+      await deleteTeacher(teacher.id);
+      setFetchedTeachers((prev) =>
+        prev ? prev.filter((item) => item.id !== teacher.id) : prev
+      );
       onDeleteTeacher(teacher.id);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Failed to delete teacher."
+      );
     }
   };
 
@@ -114,7 +129,7 @@ function TeacherDirectory({
         </div>
         <div>
           <span>Total Teachers</span>
-          <h2>{teachers.length}</h2>
+          <h2>{teacherList.length}</h2>
         </div>
       </div>
 
@@ -143,8 +158,10 @@ function TeacherDirectory({
       </div>
 
       <div className="teacher-results">
-        Showing {filteredTeachers.length} of {teachers.length} teachers
+        Showing {filteredTeachers.length} of {teacherList.length} teachers
       </div>
+
+      {deleteError && <p className="form-error">{deleteError}</p>}
 
       <div className="teacher-grid">
         {filteredTeachers.length > 0 ? (
