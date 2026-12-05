@@ -40,4 +40,9 @@ public class AdmissionController {
     public ResponseEntity<AdmissionResponseDto> getAdmissionById(@PathVariable Long id) {
         return ResponseEntity.ok(admissionService.getAdmissionById(id));
     }
+
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<AdmissionResponseDto> approveAdmission(@PathVariable Long id) {
+        return ResponseEntity.ok(admissionService.approveAdmission(id));
+    }
 }

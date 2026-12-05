@@ -8,6 +8,7 @@ export interface StudentHomeData {
   phone: string;
   address: string;
   idNumber: string;
+  studentClass: string;
 }
 
 export interface Student {
@@ -21,4 +22,6 @@ export interface Student {
   idCardNumber: number;
   phoneNumber: number;
   address: string;
+  studentClass?: string;
+  status?: string;
 }

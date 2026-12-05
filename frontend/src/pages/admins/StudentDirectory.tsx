@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, GraduationCap, UserPlus } from "lucide-react";
 import type { Student } from "../../types/student";
-import { getAdmissions } from "../../services/admin";
+import { approveAdmission, getAdmissions } from "../../services/admin";
 import "./admins.css";
 
 export const StudentDirectory: React.FC = () => {
@@ -10,6 +10,8 @@ export const StudentDirectory: React.FC = () => {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [approvingId, setApprovingId] = useState<string | number | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   useEffect(() => {
     getAdmissions()
@@ -36,6 +38,27 @@ export const StudentDirectory: React.FC = () => {
       );
     });
   }, [students, search]);
+
+  const handleApprove = async (id: string | number | undefined) => {
+    if (!id) return;
+    setApprovingId(id);
+    setActionMessage(null);
+    try {
+      const updated = await approveAdmission(id);
+      setStudents((prev) =>
+        prev.map((s) =>
+          s.id === id ? { ...s, status: updated?.status || "Approved" } : s
+        )
+      );
+      setActionMessage("Admission approved and student record created.");
+    } catch (err) {
+      setActionMessage(
+        err instanceof Error ? err.message : "Failed to approve admission."
+      );
+    } finally {
+      setApprovingId(null);
+    }
+  };
 
   return (
     <div className="page-container">
@@ -69,6 +92,23 @@ export const StudentDirectory: React.FC = () => {
         </div>
       </div>
 
+      {actionMessage && (
+        <div
+          style={{
+            marginBottom: "14px",
+            padding: "10px 14px",
+            borderRadius: "8px",
+            background: "#eef2ff",
+            border: "1px solid #c7d2fe",
+            color: "#312e81",
+            fontSize: "13.5px",
+            fontWeight: 500,
+          }}
+        >
+          {actionMessage}
+        </div>
+      )}
+
       <div className="card">
         <div className="table-responsive">
           <table className="data-table">
@@ -76,31 +116,80 @@ export const StudentDirectory: React.FC = () => {
               <tr>
                 <th>ID Card No.</th>
                 <th>Student Name</th>
+                <th>Class</th>
                 <th>Gender</th>
                 <th>Phone</th>
+                <th>Status</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={4} className="empty-table-state">
+                  <td colSpan={7} className="empty-table-state">
                     Loading student records...
                   </td>
                 </tr>
               ) : filteredStudents.length > 0 ? (
-                filteredStudents.map((student, index) => (
-                  <tr key={student.id ?? index}>
-                    <td>{student.idCardNumber || student.id || "—"}</td>
-                    <td>
-                      {student.firstName} {student.lastName}
-                    </td>
-                    <td>{student.gender || "—"}</td>
-                    <td>{student.phoneNumber || "—"}</td>
-                  </tr>
-                ))
+                filteredStudents.map((student, index) => {
+                  const isApproved =
+                    (student.status || "").toLowerCase() === "approved";
+                  return (
+                    <tr key={student.id ?? index}>
+                      <td>{student.idCardNumber || student.id || "—"}</td>
+                      <td>
+                        {student.firstName} {student.lastName}
+                      </td>
+                      <td>{student.studentClass || "—"}</td>
+                      <td>{student.gender || "—"}</td>
+                      <td>{student.phoneNumber || "—"}</td>
+                      <td>
+                        <span
+                          style={{
+                            display: "inline-block",
+                            padding: "4px 10px",
+                            borderRadius: "9999px",
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            background: isApproved ? "#dcfce7" : "#fef3c7",
+                            color: isApproved ? "#166534" : "#92400e",
+                          }}
+                        >
+                          {student.status || "Pending"}
+                        </span>
+                      </td>
+                      <td>
+                        {isApproved ? (
+                          <span style={{ color: "#166534", fontSize: "13px", fontWeight: 600 }}>
+                            Student Created
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={approvingId === student.id}
+                            onClick={() => handleApprove(student.id)}
+                            style={{
+                              padding: "6px 12px",
+                              borderRadius: "6px",
+                              border: "none",
+                              background: "#4f46e5",
+                              color: "#ffffff",
+                              fontSize: "12.5px",
+                              fontWeight: 600,
+                              cursor: approvingId === student.id ? "not-allowed" : "pointer",
+                              opacity: approvingId === student.id ? 0.6 : 1,
+                            }}
+                          >
+                            {approvingId === student.id ? "Approving..." : "Approve"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={4} className="empty-table-state">
+                  <td colSpan={7} className="empty-table-state">
                     <GraduationCap
                       size={32}
                       style={{ margin: "0 auto 8px", color: "#94a3b8" }}

@@ -15,14 +15,6 @@ export interface AdminProfile {
   name: string;
   email: string;
   subject: string;
-  mobile: string;
-}
-
-export interface AdminProfileUpdatePayload {
-  name: string;
-  email: string;
-  mobile: string;
-  password?: string;
 }
 
 export async function getDashboardStats(): Promise<DashboardStats | null> {
@@ -39,24 +31,6 @@ export async function getAdminProfile(): Promise<AdminProfile | null> {
   });
   if (!response.ok) return null;
   return response.json();
-}
-
-export async function updateAdminProfile(
-  payload: AdminProfileUpdatePayload
-): Promise<AdminProfile> {
-  const response = await fetch(ADMIN_PROFILE_URL, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeaders(),
-    },
-    body: JSON.stringify(payload),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.message || 'Failed to update profile.');
-  }
-  return data;
 }
 
 export async function submitAdmission(payload: Record<string, unknown>) {
@@ -105,4 +79,16 @@ export async function getAdmissionById(id: string | number) {
   });
   if (!response.ok) return null;
   return response.json();
+}
+
+export async function approveAdmission(id: string | number) {
+  const response = await fetch(`${ADMISSIONS_URL}/${id}/approve`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || 'Failed to approve admission.');
+  }
+  return data;
 }

@@ -14,6 +14,8 @@ public class AdmissionResponseDto {
     private String idCardNumber;
     private String phoneNumber;
     private String address;
+    private String studentClass;
+    private String status;
 
     public AdmissionResponseDto() {
     }
@@ -96,5 +98,21 @@ public class AdmissionResponseDto {
 
     public void setAddress(String address) {
         this.address = address;
+    }
+
+    public String getStudentClass() {
+        return studentClass;
+    }
+
+    public void setStudentClass(String studentClass) {
+        this.studentClass = studentClass;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 }

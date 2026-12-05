@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { GraduationCap, ArrowLeft, Lock, User, Mail, AlertCircle } from 'lucide-react';
+import { GraduationCap, ArrowLeft, Lock, User, Mail, AlertCircle, Phone } from 'lucide-react';
 import { loginUser } from '../../services/authService';
 
 type Role = 'ADMIN' | 'TEACHER' | 'STUDENT';
@@ -182,6 +182,11 @@ export const Login: React.FC = () => {
             {loading ? 'Authenticating with Backend...' : 'Sign In'}
           </button>
         </form>
+
+        <div className="mt-5 pt-4 border-t border-slate-100 text-center text-xs text-slate-500 flex items-center justify-center gap-1.5">
+          <Phone className="w-3.5 h-3.5 text-indigo-600" />
+          <span>For any enquiries call: <strong className="text-slate-700">+91 98765 43210</strong></span>
+        </div>
       </div>
     </div>
   );

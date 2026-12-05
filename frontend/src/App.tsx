@@ -110,46 +110,29 @@ export const App: React.FC = () => {
   };
 
   const handleAddNotice = async (newNotice: Notice) => {
-    try {
-      const noticePayload: Omit<Notice, 'id'> = {
-        title: newNotice.title,
-        content: newNotice.content,
-        category: newNotice.category,
-        venue: newNotice.venue,
-        publishedDate: newNotice.publishedDate,
-        attachments: newNotice.attachments,
-      };
-      const savedNotice = await createNotice(noticePayload);
-      setNotices((prev) => [savedNotice, ...prev]);
-    } catch (err) {
-      console.warn('Failed to save to backend, saving in local state:', err);
-      setNotices((prev) => [newNotice, ...prev]);
-    }
+    const noticePayload: Omit<Notice, 'id'> = {
+      title: newNotice.title,
+      content: newNotice.content,
+      category: newNotice.category,
+      venue: newNotice.venue,
+      publishedDate: newNotice.publishedDate,
+      attachments: newNotice.attachments,
+    };
+    const savedNotice = await createNotice(noticePayload);
+    setNotices((prev) => [savedNotice, ...prev]);
   };
 
   const handleUpdateNotice = async (updatedNotice: Notice) => {
-    try {
-      const { id, ...noticePayload } = updatedNotice;
-      const savedNotice = await updateNotice(String(id), noticePayload);
-      setNotices((prev) =>
-        prev.map((n) => (n.id === savedNotice.id ? savedNotice : n))
-      );
-    } catch (err) {
-      console.warn('Failed to update on backend, updating in local state:', err);
-      setNotices((prev) =>
-        prev.map((n) => (n.id === updatedNotice.id ? updatedNotice : n))
-      );
-    }
+    const { id, ...noticePayload } = updatedNotice;
+    const savedNotice = await updateNotice(String(id), noticePayload);
+    setNotices((prev) =>
+      prev.map((n) => (n.id === savedNotice.id ? savedNotice : n))
+    );
   };
 
   const handleDeleteNotice = async (id: number) => {
-    try {
-      await deleteNotice(String(id));
-      setNotices((prev) => prev.filter((n) => n.id !== id));
-    } catch (err) {
-      console.warn('Failed to delete on backend, deleting in local state:', err);
-      setNotices((prev) => prev.filter((n) => n.id !== id));
-    }
+    await deleteNotice(String(id));
+    setNotices((prev) => prev.filter((n) => n.id !== id));
   };
 
   const handleMarkNoticesSeen = useCallback(
@@ -286,14 +269,7 @@ export const App: React.FC = () => {
             </Route>
             <Route
               path="/notices/create"
-              element={
-                <CreateNotice
-                  notices={notices}
-                  onAddNotice={handleAddNotice}
-                  onUpdateNotice={handleUpdateNotice}
-                  onDeleteNotice={handleDeleteNotice}
-                />
-              }
+              element={<Navigate to="/admin/notice-board" replace />}
             />
           </Route>
           {/* Catch-all Redirect */}

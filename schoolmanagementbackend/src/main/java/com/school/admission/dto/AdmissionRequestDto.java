@@ -39,6 +39,10 @@ public class AdmissionRequestDto {
     @NotBlank(message = "Address is required")
     private String address;
 
+    @NotBlank(message = "Class is required")
+    @Pattern(regexp = "^(6th|7th|8th|9th|10th)$", message = "Class must be between 6th and 10th")
+    private String studentClass;
+
     public AdmissionRequestDto() {
     }
 
@@ -120,5 +124,13 @@ public class AdmissionRequestDto {
 
     public void setAddress(String address) {
         this.address = address;
+    }
+
+    public String getStudentClass() {
+        return studentClass;
+    }
+
+    public void setStudentClass(String studentClass) {
+        this.studentClass = studentClass;
     }
 }

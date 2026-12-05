@@ -5,16 +5,14 @@ public class AdminProfileDto {
     private String name;
     private String email;
     private String subject;
-    private String mobile;
 
     public AdminProfileDto() {
     }
 
-    public AdminProfileDto(String name, String email, String subject, String mobile) {
+    public AdminProfileDto(String name, String email, String subject) {
         this.name = name;
         this.email = email;
         this.subject = subject;
-        this.mobile = mobile;
     }
 
     public String getName() {
@@ -39,13 +37,5 @@ public class AdminProfileDto {
 
     public void setSubject(String subject) {
         this.subject = subject;
-    }
-
-    public String getMobile() {
-        return mobile;
-    }
-
-    public void setMobile(String mobile) {
-        this.mobile = mobile;
     }
 }

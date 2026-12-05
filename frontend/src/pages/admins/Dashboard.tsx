@@ -1,12 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { UserPlus, Users, GraduationCap, Shield, Mail, Phone, Briefcase, Pencil, Save } from "lucide-react";
-import Modal from "../../components/common/Modal";
-import Input from "../../components/common/Input";
-import Button from "../../components/common/Button";
+import { UserPlus, Users, GraduationCap, Shield, Mail, Briefcase } from "lucide-react";
 import {
   getDashboardStats,
   getAdminProfile,
-  updateAdminProfile,
   type AdminProfile,
   type DashboardStats,
 } from "../../services/admin";
@@ -17,7 +13,6 @@ export const Dashboard: React.FC = () => {
     name: "",
     email: "",
     subject: "",
-    mobile: "",
   });
 
   const [stats, setStats] = useState<DashboardStats>({
@@ -25,16 +20,6 @@ export const Dashboard: React.FC = () => {
     totalTeachers: 0,
     totalStudents: 0,
   });
-
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [editForm, setEditForm] = useState({
-    name: "",
-    email: "",
-    mobile: "",
-    password: "",
-  });
-  const [saving, setSaving] = useState(false);
-  const [editError, setEditError] = useState("");
 
   useEffect(() => {
     getDashboardStats()
@@ -49,39 +34,6 @@ export const Dashboard: React.FC = () => {
       })
       .catch((err) => console.error("Failed to load admin profile:", err));
   }, []);
-
-  const openEditModal = () => {
-    setEditForm({
-      name: adminDetails.name || "",
-      email: adminDetails.email || "",
-      mobile: adminDetails.mobile || "",
-      password: "",
-    });
-    setEditError("");
-    setIsEditOpen(true);
-  };
-
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setEditError("");
-    setSaving(true);
-    try {
-      const updated = await updateAdminProfile({
-        name: editForm.name.trim(),
-        email: editForm.email.trim(),
-        mobile: editForm.mobile.trim(),
-        password: editForm.password ? editForm.password : undefined,
-      });
-      setAdminDetails(updated);
-      setIsEditOpen(false);
-    } catch (err) {
-      setEditError(
-        err instanceof Error ? err.message : "Failed to connect to backend server."
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const dashboardStats = [
     {
@@ -119,41 +71,29 @@ export const Dashboard: React.FC = () => {
           marginBottom: "24px",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "16px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <div
-              style={{
-                width: "44px",
-                height: "44px",
-                borderRadius: "10px",
-                background: "#eef2ff",
-                color: "#4f46e5",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Shield size={22} />
-            </div>
-            <div>
-              <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 700, color: "#0f172a" }}>
-                Admin Details
-              </h2>
-              <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>
-                Administrator Profile & Contact Information
-              </p>
-            </div>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            leftIcon={<Pencil size={14} />}
-            onClick={openEditModal}
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "16px" }}>
+          <div
+            style={{
+              width: "44px",
+              height: "44px",
+              borderRadius: "10px",
+              background: "#eef2ff",
+              color: "#4f46e5",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            Edit
-          </Button>
+            <Shield size={22} />
+          </div>
+          <div>
+            <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 700, color: "#0f172a" }}>
+              Admin Details
+            </h2>
+            <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>
+              Administrator Profile &amp; Contact Information
+            </p>
+          </div>
         </div>
 
         <div
@@ -177,16 +117,9 @@ export const Dashboard: React.FC = () => {
 
           <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: "8px" }}>
             <div style={{ fontSize: "12px", color: "#64748b", marginBottom: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
-              <Briefcase size={12} /> Subject
+              <Briefcase size={12} /> Role
             </div>
             <div style={{ fontSize: "14px", fontWeight: 600, color: "#0f172a" }}>{adminDetails.subject || "—"}</div>
-          </div>
-
-          <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: "8px" }}>
-            <div style={{ fontSize: "12px", color: "#64748b", marginBottom: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
-              <Phone size={12} /> Mobile
-            </div>
-            <div style={{ fontSize: "14px", fontWeight: 600, color: "#0f172a" }}>{adminDetails.mobile || "—"}</div>
           </div>
         </div>
       </div>
@@ -240,63 +173,6 @@ export const Dashboard: React.FC = () => {
           );
         })}
       </div>
-
-      <Modal
-        isOpen={isEditOpen}
-        onClose={() => setIsEditOpen(false)}
-        title="Edit Admin Profile"
-        maxWidth="md"
-        footer={
-          <>
-            <Button type="button" variant="secondary" onClick={() => setIsEditOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="admin-profile-edit-form"
-              variant="primary"
-              isLoading={saving}
-              leftIcon={<Save size={15} />}
-            >
-              Save
-            </Button>
-          </>
-        }
-      >
-        <form id="admin-profile-edit-form" onSubmit={handleSaveProfile}>
-          {editError && (
-            <p style={{ color: "#dc2626", fontSize: "13px", marginBottom: "12px" }}>
-              {editError}
-            </p>
-          )}
-          <Input
-            label="Full Name"
-            required
-            value={editForm.name}
-            onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-          />
-          <Input
-            label="Email"
-            type="email"
-            required
-            value={editForm.email}
-            onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-          />
-          <Input
-            label="Mobile"
-            type="tel"
-            value={editForm.mobile}
-            onChange={(e) => setEditForm({ ...editForm, mobile: e.target.value })}
-          />
-          <Input
-            label="New Password"
-            type="password"
-            placeholder="Leave blank to keep current password"
-            value={editForm.password}
-            onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
-          />
-        </form>
-      </Modal>
     </div>
   );
 };
