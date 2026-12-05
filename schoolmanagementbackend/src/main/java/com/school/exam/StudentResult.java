@@ -28,7 +28,7 @@ public class StudentResult {
     private BigDecimal totalMarksObtained;
 
     @Column(name = "total_max_marks")
-    private BigDecimal totalMaxMarks;
+    private Integer totalMaxMarks;
 
     @Column(name = "percentage")
     private BigDecimal percentage;
@@ -80,11 +80,11 @@ public class StudentResult {
         this.totalMarksObtained = totalMarksObtained;
     }
 
-    public BigDecimal getTotalMaxMarks() {
+    public Integer getTotalMaxMarks() {
         return totalMaxMarks;
     }
 
-    public void setTotalMaxMarks(BigDecimal totalMaxMarks) {
+    public void setTotalMaxMarks(Integer totalMaxMarks) {
         this.totalMaxMarks = totalMaxMarks;
     }
 
