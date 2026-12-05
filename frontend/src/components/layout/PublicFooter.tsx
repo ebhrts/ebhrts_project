@@ -20,7 +20,7 @@ export const PublicFooter: React.FC = () => {
 
           <div className="flex flex-wrap justify-center sm:justify-end gap-6 text-xs text-slate-400">
             <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-indigo-400" /> City Campus, Sector 4</span>
-            <span className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-indigo-400" /> +91 98765 43210</span>
+            <span className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-indigo-400" /> For any enquiries call: +91 98765 43210</span>
             <span className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5 text-indigo-400" /> contact@abcschool.edu</span>
           </div>
         </div>

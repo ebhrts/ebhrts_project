@@ -9,6 +9,7 @@ import {
   LogOut,
 } from "lucide-react";
 
+import EnquiryBanner from "../../components/common/EnquiryBanner";
 import "./teachers.css";
 
 interface TeacherDashboardProps {
@@ -82,9 +83,12 @@ export default function TeacherDashboard({
         </button>
       </aside>
 
-      <main className="teacher-main">
-        <Outlet />
-      </main>
+      <div className="main-section">
+        <main className="teacher-main">
+          <Outlet />
+        </main>
+        <EnquiryBanner />
+      </div>
     </div>
   );
 }
