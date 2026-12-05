@@ -24,12 +24,12 @@ public class SecurityConfig {
     }
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
+    PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
@@ -40,6 +40,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/notices/**").authenticated()
                         .requestMatchers("/api/notices/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/timetable/**").authenticated()
+                        .requestMatchers("/api/timetable/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/teachers/**").hasAnyRole("TEACHER", "ADMIN")
                         .requestMatchers("/api/students/**").hasAnyRole("STUDENT", "ADMIN")
