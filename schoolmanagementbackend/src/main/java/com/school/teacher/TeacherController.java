@@ -1,10 +1,12 @@
 package com.school.teacher;
 
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,9 +36,30 @@ public class TeacherController {
         return ResponseEntity.ok(teacherService.getAllTeachers());
     }
 
+    @GetMapping("/admin/teachers/{id}")
+    public ResponseEntity<Teacher> getTeacherById(@PathVariable Long id) {
+        return ResponseEntity.ok(teacherService.getTeacherById(id));
+    }
+
     @PutMapping("/admin/teachers/{id}")
-    public ResponseEntity<Teacher> updateTeacher(@PathVariable Long id, @RequestBody Teacher teacher) {
-        return ResponseEntity.ok(teacherService.updateTeacher(id, teacher));
+    public ResponseEntity<?> updateTeacher(@PathVariable Long id, @RequestBody Teacher teacher) {
+        try {
+            return ResponseEntity.ok(teacherService.updateTeacher(id, teacher));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", ex.getMessage()
+            ));
+        }
+    }
+
+    @DeleteMapping("/admin/teachers/{id}")
+    public ResponseEntity<Map<String, Object>> softDeleteTeacher(@PathVariable Long id) {
+        teacherService.softDeleteTeacher(id);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Teacher deleted successfully."
+        ));
     }
 
     @GetMapping("/teachers")
@@ -54,5 +77,34 @@ public class TeacherController {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(teacher);
+    }
+
+    @PutMapping("/teachers/me")
+    public ResponseEntity<?> updateCurrentTeacher(
+            Authentication authentication,
+            @RequestBody TeacherSelfUpdateRequest request) {
+        if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        try {
+            return ResponseEntity.ok(teacherService.updateCurrentTeacher(authentication.getName(), request));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", ex.getMessage()
+            ));
+        }
+    }
+
+    @GetMapping("/teachers/me/students")
+    public ResponseEntity<ClassStudentsResponse> getMyClassStudents(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        ClassStudentsResponse response = teacherService.getClassStudentsForTeacher(authentication.getName());
+        if (response == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(response);
     }
 }

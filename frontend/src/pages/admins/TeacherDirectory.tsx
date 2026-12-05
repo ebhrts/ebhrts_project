@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 import type { Teacher } from "../../types/Teacher";
-import { getTeachers } from "../../services/teacher";
+import { deleteTeacher, getTeachers } from "../../services/teacher";
 import "./admins.css";
 
 interface TeacherDirectoryProps {
@@ -45,12 +45,13 @@ function TeacherDirectory({
   const [search, setSearch] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("All");
   const [fetchedTeachers, setFetchedTeachers] = useState<Teacher[] | null>(null);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
     getTeachers()
       .then((data) => {
-        if (!cancelled && Array.isArray(data) && data.length > 0) {
+        if (!cancelled && Array.isArray(data)) {
           setFetchedTeachers(data);
         }
       })
@@ -84,16 +85,24 @@ function TeacherDirectory({
     });
   }, [teacherList, search, selectedSubject]);
 
-  const handleDelete = (teacher: Teacher) => {
+  const handleDelete = async (teacher: Teacher) => {
     const confirmed = window.confirm(
       `Are you sure you want to delete ${teacher.fullName}?`
     );
 
-    if (confirmed) {
+    if (!confirmed) return;
+
+    setDeleteError("");
+    try {
+      await deleteTeacher(teacher.id);
       setFetchedTeachers((prev) =>
         prev ? prev.filter((item) => item.id !== teacher.id) : prev
       );
       onDeleteTeacher(teacher.id);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Failed to delete teacher."
+      );
     }
   };
 
@@ -151,6 +160,8 @@ function TeacherDirectory({
       <div className="teacher-results">
         Showing {filteredTeachers.length} of {teacherList.length} teachers
       </div>
+
+      {deleteError && <p className="form-error">{deleteError}</p>}
 
       <div className="teacher-grid">
         {filteredTeachers.length > 0 ? (

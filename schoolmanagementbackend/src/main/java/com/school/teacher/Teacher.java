@@ -43,6 +43,9 @@ public class Teacher {
     @Column(name = "user_id")
     private Long userId;
 
+    @Column(nullable = false)
+    private Boolean active = true;
+
     @Transient
     private String password;
 
@@ -119,6 +122,14 @@ public class Teacher {
 
     public void setUserId(Long userId) {
         this.userId = userId;
+    }
+
+    public Boolean getActive() {
+        return active;
+    }
+
+    public void setActive(Boolean active) {
+        this.active = active;
     }
 
     public String getPassword() {
