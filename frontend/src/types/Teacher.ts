@@ -1,14 +1,12 @@
-﻿
-export interface Teacher {
+﻿export interface Teacher {
   id: number;
   employeeCode: string;
   fullName: string;
   email: string;
-  phone: string;
+  phone: number;
   qualification: string;
   subjects: string[];
   classTeacherFor: string;
-  password: string;
 }
 
 export type TeacherFormData = Omit<Teacher, "id">;

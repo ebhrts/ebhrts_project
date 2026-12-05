@@ -1,0 +1,142 @@
+package com.school.admission;
+
+import com.school.admission.dto.AdmissionRequestDto;
+import com.school.admission.dto.AdmissionResponseDto;
+import com.school.auth.User;
+import com.school.auth.UserRepository;
+import com.school.common.exception.ResourceNotFoundException;
+import com.school.student.Student;
+import com.school.student.StudentRepository;
+import java.util.List;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AdmissionService {
+
+    private static final String STATUS_PENDING = "Pending";
+    private static final String STATUS_APPROVED = "Approved";
+
+    private final AdmissionRepository admissionRepository;
+    private final StudentRepository studentRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public AdmissionService(
+            AdmissionRepository admissionRepository,
+            StudentRepository studentRepository,
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder) {
+        this.admissionRepository = admissionRepository;
+        this.studentRepository = studentRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Transactional
+    public AdmissionResponseDto createAdmission(AdmissionRequestDto request) {
+        String idCardNumber = request.getIdCardNumber().trim();
+        if (admissionRepository.existsByIdCardNumber(idCardNumber)) {
+            throw new IllegalArgumentException("An admission with this ID card number already exists");
+        }
+
+        Admission admission = new Admission();
+        admission.setFirstName(request.getFirstName().trim());
+        admission.setLastName(request.getLastName().trim());
+        admission.setFatherName(request.getFatherName().trim());
+        admission.setMotherName(request.getMotherName().trim());
+        admission.setDateOfBirth(request.getDateOfBirth());
+        admission.setGender(request.getGender());
+        admission.setIdCardNumber(idCardNumber);
+        admission.setPassword(request.getPassword());
+        admission.setPhoneNumber(request.getPhoneNumber());
+        admission.setAddress(request.getAddress().trim());
+        admission.setStudentClass(request.getStudentClass().trim());
+        admission.setStatus(STATUS_PENDING);
+
+        Admission saved = admissionRepository.save(admission);
+        ensureStudentUserExists(saved);
+
+        return toResponseDto(saved);
+    }
+
+    @Transactional
+    public AdmissionResponseDto approveAdmission(Long id) {
+        Admission admission = admissionRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Admission not found with id: " + id));
+
+        if (!studentRepository.existsByAdmissionId(admission.getId())) {
+            Student student = new Student();
+            student.setAdmission(admission);
+            student.setFirstName(admission.getFirstName());
+            student.setLastName(admission.getLastName());
+            student.setFatherName(admission.getFatherName());
+            student.setMotherName(admission.getMotherName());
+            student.setDateOfBirth(admission.getDateOfBirth());
+            student.setGender(admission.getGender());
+            student.setIdCardNumber(admission.getIdCardNumber());
+            student.setPassword(admission.getPassword());
+            student.setPhoneNumber(admission.getPhoneNumber());
+            student.setAddress(admission.getAddress());
+            student.setStudentClass(admission.getStudentClass());
+            studentRepository.save(student);
+        }
+
+        if (!STATUS_APPROVED.equalsIgnoreCase(admission.getStatus())) {
+            admission.setStatus(STATUS_APPROVED);
+            admission = admissionRepository.save(admission);
+        }
+
+        ensureStudentUserExists(admission);
+        return toResponseDto(admission);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdmissionResponseDto> getAllAdmissions() {
+        return admissionRepository.findAll()
+                .stream()
+                .map(this::toResponseDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AdmissionResponseDto getAdmissionById(Long id) {
+        Admission admission = admissionRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Admission not found with id: " + id));
+        return toResponseDto(admission);
+    }
+
+    private void ensureStudentUserExists(Admission admission) {
+        if (admission.getPassword() == null || admission.getPassword().isBlank()) {
+            return;
+        }
+        if (userRepository.findByUsername(admission.getIdCardNumber()).isPresent()) {
+            return;
+        }
+        User user = new User();
+        user.setUsername(admission.getIdCardNumber());
+        user.setFullName(admission.getFirstName() + " " + admission.getLastName());
+        user.setPhone(admission.getPhoneNumber());
+        user.setRole("STUDENT");
+        user.setPasswordHash(passwordEncoder.encode(admission.getPassword()));
+        userRepository.save(user);
+    }
+
+    private AdmissionResponseDto toResponseDto(Admission admission) {
+        AdmissionResponseDto dto = new AdmissionResponseDto();
+        dto.setId(admission.getId());
+        dto.setFirstName(admission.getFirstName());
+        dto.setLastName(admission.getLastName());
+        dto.setFatherName(admission.getFatherName());
+        dto.setMotherName(admission.getMotherName());
+        dto.setDateOfBirth(admission.getDateOfBirth());
+        dto.setGender(admission.getGender());
+        dto.setIdCardNumber(admission.getIdCardNumber());
+        dto.setPhoneNumber(admission.getPhoneNumber());
+        dto.setAddress(admission.getAddress());
+        dto.setStudentClass(admission.getStudentClass());
+        dto.setStatus(admission.getStatus());
+        return dto;
+    }
+}

@@ -1,68 +1,94 @@
-
-import { Link, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   CalendarDays,
   CalendarCheck,
-  Wallet,
   ClipboardList,
+  Wallet,
   Megaphone,
-  UserRound,
   LogOut,
 } from "lucide-react";
 
-import "./TeacherDashboard.css";
+import EnquiryBanner from "../../components/common/EnquiryBanner";
+import "./teachers.css";
 
-export default function TeacherDashboard() {
+interface TeacherDashboardProps {
+  unreadNoticeCount?: number;
+}
+
+export default function TeacherDashboard({
+  unreadNoticeCount = 0,
+}: TeacherDashboardProps) {
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
+    localStorage.removeItem("userRole");
+    navigate("/");
+  };
+
   return (
     <div className="teacher-layout">
       <aside className="teacher-sidebar">
         <h2>Teacher Portal</h2>
 
         <nav className="teacher-nav">
-          <Link to="/teacher">
+          <NavLink to="/teacher" end>
             <LayoutDashboard size={18} />
             <span>Dashboard</span>
-          </Link>
+          </NavLink>
 
-          <Link to="/teacher/schedule">
+          <NavLink to="/teacher/schedule">
             <CalendarDays size={18} />
             <span>My Schedule</span>
-          </Link>
+          </NavLink>
 
-          <Link to="/teacher/attendance">
+          <NavLink to="/teacher/attendance">
             <CalendarCheck size={18} />
-            <span>Attendance Management</span>
-          </Link>
+            <span>Attendance</span>
+          </NavLink>
 
-          <Link to="/teacher/fees">
+          <NavLink to="/teacher/exams">
+            <ClipboardList size={18} />
+            <span>Exam Management</span>
+          </NavLink>
+
+          <NavLink to="/teacher/fees">
             <Wallet size={18} />
             <span>Fee Management</span>
-          </Link>
+          </NavLink>
 
-          <Link to="/teacher/exams">
-            <ClipboardList size={18} />
-            <span>Exam / Assignment Management</span>
-          </Link>
-
-          <Link to="/teacher/notices">
+          <NavLink to="/teacher/notices">
             <Megaphone size={18} />
-            <span>Notices</span>
-          </Link>
+            <span>Notice Board</span>
+            {unreadNoticeCount > 0 && (
+              <span
+                className="teacher-notice-badge"
+                aria-label={`${unreadNoticeCount} unread notices`}
+              >
+                {unreadNoticeCount > 99 ? "99+" : unreadNoticeCount}
+              </span>
+            )}
+          </NavLink>
         </nav>
 
         <button
+          type="button"
           className="teacher-logout"
-          onClick={() => alert("Logout will be connected to authentication later.")}
+          onClick={handleLogout}
         >
           <LogOut size={18} />
           <span>Logout</span>
         </button>
       </aside>
 
-      <main className="teacher-main">
-        <Outlet />
-      </main>
+      <div className="main-section">
+        <main className="teacher-main">
+          <Outlet />
+        </main>
+        <EnquiryBanner />
+      </div>
     </div>
   );
 }

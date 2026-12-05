@@ -1,12 +1,17 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   Attendance,
   AttendanceFilter,
   AttendanceStatus,
   SchoolClass,
 } from "../../types/attendance";
-import { saveAttendanceApi } from "../../services/attendanceService";
+import {
+  getClassAttendanceApi,
+  getMonthlyAttendanceReportApi,
+  saveAttendanceApi,
+  type MonthlyReportData,
+} from "../../services/attendanceService";
 import "./attendance.css";
 
 const classes: SchoolClass[] = [6, 7, 8, 9, 10];
@@ -24,12 +29,53 @@ function AttendanceManagement() {
 
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [invalidRollNumbers, setInvalidRollNumbers] = useState<string[]>([]);
 
   const [reportMonth, setReportMonth] = useState(
     new Date().toISOString().slice(0, 7)
   );
 
   const [reportClass, setReportClass] = useState("");
+  const [monthlyReport, setMonthlyReport] =
+    useState<MonthlyReportData | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState("");
+
+  const fetchMonthlyReport = async (
+    targetClass: string,
+    targetMonth: string
+  ) => {
+    if (!targetClass) {
+      alert("Please select a class.");
+      return;
+    }
+
+    if (!targetMonth) {
+      alert("Please select a month.");
+      return;
+    }
+
+    try {
+      setReportLoading(true);
+      setReportError("");
+      const data = await getMonthlyAttendanceReportApi(
+        targetClass,
+        targetMonth
+      );
+      setMonthlyReport(data);
+    } catch (error: unknown) {
+      setMonthlyReport(null);
+      setReportError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load monthly attendance report."
+      );
+    } finally {
+      setReportLoading(false);
+    }
+  };
 
   // SUMMARY COUNTS
   const presentCount = students.filter(
@@ -41,8 +87,87 @@ function AttendanceManagement() {
   ).length;
 
   const lowAttendanceStudents = students.filter(
-    (student) => student.attendancePercentage < 75
+    (student) =>
+      (student.totalWorkingDays ?? 0) > 0 && student.attendancePercentage < 75
   );
+
+  const applyAbsentListToStudents = (
+    studentList: Attendance[],
+    rawInput: string
+  ) => {
+    const tokens = rawInput
+      .split(",")
+      .map((num) => num.trim())
+      .filter(Boolean);
+
+    const validRollSet = new Set(
+      studentList.map((s) => s.rollNo.trim().toLowerCase())
+    );
+    const invalid = tokens.filter(
+      (token) => !validRollSet.has(token.toLowerCase())
+    );
+    const absentSet = new Set(tokens.map((token) => token.toLowerCase()));
+
+    const updated = studentList.map((student) => ({
+      ...student,
+      status: (absentSet.has(student.rollNo.trim().toLowerCase())
+        ? "ABSENT"
+        : "PRESENT") as AttendanceStatus,
+    }));
+
+    return { updated, invalid };
+  };
+
+  // LOAD STUDENTS WHEN CLASS OR DATE CHANGES
+  useEffect(() => {
+    if (!selectedClass || !selectedDate) {
+      setStudents([]);
+      setInvalidRollNumbers([]);
+      setLoading(false);
+      setLoadError("");
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setLoadError("");
+
+    getClassAttendanceApi(selectedClass, selectedDate)
+      .then((data) => {
+        if (active) {
+          if (absentRollNumbers.trim()) {
+            const { updated, invalid } = applyAbsentListToStudents(
+              data,
+              absentRollNumbers
+            );
+            setStudents(updated);
+            setInvalidRollNumbers(invalid);
+          } else {
+            setStudents(data);
+            setInvalidRollNumbers([]);
+          }
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setStudents([]);
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load students for the selected class."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedClass, selectedDate]);
 
   // FILTER STUDENTS
   const filteredStudents = students.filter((student) => {
@@ -55,8 +180,10 @@ function AttendanceManagement() {
     setSelectedClass(value);
     setStudents([]);
     setAbsentRollNumbers("");
+    setInvalidRollNumbers([]);
     setAttendanceFilter("ALL");
     setSaved(false);
+    setLoadError("");
   };
 
   // UPDATE INDIVIDUAL STATUS
@@ -74,25 +201,9 @@ function AttendanceManagement() {
   const applyAbsentRollNumbers = (value: string) => {
     setAbsentRollNumbers(value);
 
-    const absentNumbers = value
-      .split(",")
-      .map((number) => number.trim())
-      .filter(Boolean);
-
-    setStudents((previous) =>
-      previous.map((student) => {
-        if (absentNumbers.includes(student.rollNo)) {
-          return { ...student, status: "ABSENT" };
-        }
-
-        if (student.status === "ABSENT") {
-          return { ...student, status: "NOT_MARKED" };
-        }
-
-        return student;
-      })
-    );
-
+    const { updated, invalid } = applyAbsentListToStudents(students, value);
+    setStudents(updated);
+    setInvalidRollNumbers(invalid);
     setSaved(false);
   };
 
@@ -106,6 +217,7 @@ function AttendanceManagement() {
     );
 
     setAbsentRollNumbers("");
+    setInvalidRollNumbers([]);
     setSaved(false);
   };
 
@@ -128,28 +240,21 @@ function AttendanceManagement() {
 
     if (saving) return;
 
-    const absentNumbers = absentRollNumbers
-      .split(",")
-      .map((number) => number.trim())
-      .filter(Boolean);
-
-    const updatedStudents = students.map((student) => {
-      if (absentNumbers.includes(student.rollNo)) {
-        return {
-          ...student,
-          status: "ABSENT" as AttendanceStatus,
-        };
+    let updatedStudents = students;
+    if (absentRollNumbers.trim()) {
+      const { updated, invalid } = applyAbsentListToStudents(
+        students,
+        absentRollNumbers
+      );
+      setInvalidRollNumbers(invalid);
+      if (invalid.length > 0) {
+        alert(
+          `Invalid roll number(s) for ${selectedClass}: ${invalid.join(", ")}`
+        );
+        return;
       }
-
-      if (student.status === "NOT_MARKED") {
-        return {
-          ...student,
-          status: "PRESENT" as AttendanceStatus,
-        };
-      }
-
-      return student;
-    });
+      updatedStudents = updated;
+    }
 
     try {
       setSaving(true);
@@ -159,16 +264,17 @@ function AttendanceManagement() {
         markedBy: null,
         records: updatedStudents.map((student) => ({
           studentId: student.studentId,
-          status:
-            student.status === "ABSENT"
-              ? ("ABSENT" as const)
-              : ("PRESENT" as const),
+          status: student.status,
         })),
       };
 
       await saveAttendanceApi(request);
 
-      setStudents(updatedStudents);
+      const refreshedStudents = await getClassAttendanceApi(
+        selectedClass,
+        selectedDate
+      );
+      setStudents(refreshedStudents);
       setSaved(true);
 
       alert("Attendance saved successfully!");
@@ -319,9 +425,13 @@ function AttendanceManagement() {
             />
 
             <p>
-              Enter absent roll numbers. Unmarked students will
-              automatically be marked Present when you save.
+              Enter absent roll numbers. All other students in the selected class will automatically be marked Present.
             </p>
+            {invalidRollNumbers.length > 0 && (
+              <p style={{ color: "#dc2626", fontWeight: 600, marginTop: "6px" }}>
+                Invalid roll number(s) not found in {selectedClass}: {invalidRollNumbers.join(", ")}
+              </p>
+            )}
 
           </div>
         )}
@@ -367,7 +477,25 @@ function AttendanceManagement() {
 
             <tbody>
 
-              {students.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={5}>
+                    <div className="teacher-empty-state">
+                      <h3>Loading students...</h3>
+                      <p>Fetching students for {selectedClass}.</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={5}>
+                    <div className="teacher-empty-state">
+                      <h3>Unable to load students</h3>
+                      <p>{loadError}</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : students.length === 0 ? (
                 <tr>
                   <td colSpan={5}>
                     <div className="teacher-empty-state">
@@ -381,7 +509,7 @@ function AttendanceManagement() {
 
                       <p>
                         {selectedClass
-                          ? "Student records will appear here after connecting the student list API."
+                          ? `No students found for ${selectedClass}.`
                           : "Select a class from 6 to 10 to view students."}
                       </p>
                     </div>
@@ -406,7 +534,7 @@ function AttendanceManagement() {
 
                     <td>{student.studentName}</td>
 
-                    <td>Class {student.className}</td>
+                    <td>{student.className || selectedClass}</td>
 
                     <td>
                       <span
@@ -509,7 +637,7 @@ function AttendanceManagement() {
                 <strong>{student.studentName}</strong>
 
                 <span>
-                  {student.rollNo} · Class {student.className}
+                  {student.rollNo} · {student.className || selectedClass}
                 </span>
               </div>
 
@@ -541,7 +669,16 @@ function AttendanceManagement() {
               id="report-month"
               type="month"
               value={reportMonth}
-              onChange={(e) => setReportMonth(e.target.value)}
+              onChange={(e) => {
+                const nextMonth = e.target.value;
+                setReportMonth(nextMonth);
+                if (reportClass && nextMonth) {
+                  void fetchMonthlyReport(reportClass, nextMonth);
+                } else {
+                  setMonthlyReport(null);
+                  setReportError("");
+                }
+              }}
             />
           </div>
 
@@ -553,7 +690,16 @@ function AttendanceManagement() {
             <select
               id="report-class"
               value={reportClass}
-              onChange={(e) => setReportClass(e.target.value)}
+              onChange={(e) => {
+                const nextClass = e.target.value;
+                setReportClass(nextClass);
+                if (nextClass && reportMonth) {
+                  void fetchMonthlyReport(nextClass, reportMonth);
+                } else {
+                  setMonthlyReport(null);
+                  setReportError("");
+                }
+              }}
             >
               <option value="">Select Class</option>
 
@@ -568,18 +714,10 @@ function AttendanceManagement() {
           <button
             type="button"
             className="teacher-report-view-btn"
-            onClick={() => {
-              if (!reportClass) {
-                alert("Please select a class.");
-                return;
-              }
-
-              alert(
-                `Monthly report API is not connected yet for ${reportClass}, ${reportMonth}.`
-              );
-            }}
+            disabled={reportLoading}
+            onClick={() => void fetchMonthlyReport(reportClass, reportMonth)}
           >
-            View Report
+            {reportLoading ? "Loading..." : "View Report"}
           </button>
 
         </div>
@@ -587,32 +725,105 @@ function AttendanceManagement() {
         <div className="teacher-monthly-report-summary">
 
           {[
-            "Total School Days",
-            "Average Attendance",
-            "Present Records",
-            "Absent Records",
-          ].map((label) => (
+            {
+              label: "Total School Days",
+              value: monthlyReport ? String(monthlyReport.totalSchoolDays) : "—",
+            },
+            {
+              label: "Average Attendance",
+              value: monthlyReport ? `${monthlyReport.averageAttendance}%` : "—",
+            },
+            {
+              label: "Present Records",
+              value: monthlyReport ? String(monthlyReport.presentRecords) : "—",
+            },
+            {
+              label: "Absent Records",
+              value: monthlyReport ? String(monthlyReport.absentRecords) : "—",
+            },
+          ].map((item) => (
             <div
               className="teacher-report-summary-card"
-              key={label}
+              key={item.label}
             >
-              <span>{label}</span>
-              <h3>—</h3>
+              <span>{item.label}</span>
+              <h3>{item.value}</h3>
             </div>
           ))}
 
         </div>
 
-        <div className="teacher-monthly-report-empty">
-          <div className="teacher-report-icon">▤</div>
-
-          <h3>Monthly Report</h3>
-
-          <p>
-            Monthly attendance statistics and reports will be
-            displayed here after database integration.
-          </p>
-        </div>
+        {reportLoading ? (
+          <div className="teacher-monthly-report-empty">
+            <div className="teacher-report-icon">▤</div>
+            <h3>Monthly Report</h3>
+            <p>
+              Loading monthly attendance report for {reportClass} ({reportMonth})...
+            </p>
+          </div>
+        ) : reportError ? (
+          <div className="teacher-monthly-report-empty">
+            <div className="teacher-report-icon">▤</div>
+            <h3>Unable to Load Report</h3>
+            <p>{reportError}</p>
+          </div>
+        ) : !monthlyReport ? (
+          <div className="teacher-monthly-report-empty">
+            <div className="teacher-report-icon">▤</div>
+            <h3>Monthly Report</h3>
+            <p>
+              Select a month and class, then click View Report to view attendance statistics.
+            </p>
+          </div>
+        ) : monthlyReport.students.length === 0 ? (
+          <div className="teacher-monthly-report-empty">
+            <div className="teacher-report-icon">▤</div>
+            <h3>No Students Found</h3>
+            <p>
+              No students found for {monthlyReport.className} in {monthlyReport.month}.
+            </p>
+          </div>
+        ) : (
+          <div className="teacher-attendance-table-wrapper">
+            <table className="teacher-attendance-table">
+              <thead>
+                <tr>
+                  <th>Roll Number</th>
+                  <th>Student Name</th>
+                  <th>Class</th>
+                  <th>Total Working Days</th>
+                  <th>Present Days</th>
+                  <th>Absent Days</th>
+                  <th>Attendance Percentage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {monthlyReport.students.map((student) => (
+                  <tr key={student.studentId}>
+                    <td>{student.rollNo}</td>
+                    <td>{student.studentName}</td>
+                    <td>{student.className || monthlyReport.className}</td>
+                    <td>{student.totalWorkingDays}</td>
+                    <td>{student.presentDays}</td>
+                    <td>{student.absentDays}</td>
+                    <td>
+                      <span
+                        className={
+                          student.totalWorkingDays > 0 &&
+                          student.attendancePercentage < 75
+                            ? "percentage-low"
+                            : "percentage-normal"
+                        }
+                      >
+                        {student.attendancePercentage}%
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
       </section>
 

@@ -1,99 +1,95 @@
-
 /* =========================================
-   ATTENDANCE STATUS TYPES
+   STUDENT PORTAL ATTENDANCE TYPES
 ========================================= */
 
+export type StudentAttendanceStatus = "Present" | "Absent";
+
+export type AttendanceRecord = {
+  date: string;
+  day: string;
+  status: StudentAttendanceStatus;
+};
+
+export type AttendanceSummary = {
+  workingDays: number;
+  presentDays: number;
+  absentDays: number;
+  percentage: number;
+};
+
+export type StudentInfo = {
+  studentId: string;
+  name: string;
+  className: string;
+};
+
+export type StudentAttendanceResponse = {
+  student: StudentInfo;
+  summary: AttendanceSummary;
+  records: AttendanceRecord[];
+};
+
+export type AttendanceData = StudentAttendanceResponse;
+
+/* =========================================
+   ATTENDANCE ENUM TYPES
+========================================= */
+
+// Attendance status of a student
 export type AttendanceStatus =
   | "NOT_MARKED"
   | "PRESENT"
   | "ABSENT";
 
-export type StudentAttendanceStatus = "Present" | "Absent";
-
+// Attendance filter options
 export type AttendanceFilter =
   | "ALL"
   | "PRESENT"
   | "ABSENT";
 
+// Allowed school classes
 export type SchoolClass = 6 | 7 | 8 | 9 | 10;
 
 /* =========================================
-   STUDENT ATTENDANCE RECORD
+   STUDENT ATTENDANCE
 ========================================= */
 
+// Individual student attendance record
 export interface Attendance {
   id: number;
   studentId: number;
   studentName: string;
   rollNo: string;
-  className: SchoolClass;
+  className: string;
   attendanceDate: string;
   status: AttendanceStatus;
   attendancePercentage: number;
+  totalWorkingDays?: number;
+  presentDays?: number;
 }
 
 /* =========================================
-   BACKEND ATTENDANCE RECORD
+   MARK ATTENDANCE REQUEST
 ========================================= */
 
-export interface AttendanceRecord {
-  id: number;
-  studentId: number;
+// Request sent when teacher saves attendance
+export interface AttendanceRequest {
   attendanceDate: string;
-  status: "PRESENT" | "ABSENT";
-  markedBy: number | null;
+  className: SchoolClass;
+  records: AttendanceRecordRequest[];
 }
 
-/* =========================================
-   SAVE ATTENDANCE REQUEST
-========================================= */
-
+// Individual student's attendance to save
 export interface AttendanceRecordRequest {
   studentId: number;
   status: "PRESENT" | "ABSENT";
 }
 
-export interface AttendanceRequest {
-  attendanceDate: string;
-  markedBy: number | null;
-  records: AttendanceRecordRequest[];
-}
-
-/* =========================================
-   STUDENT PORTAL ATTENDANCE
-========================================= */
-
-export interface StudentAttendanceCalendarRecord {
-  date: string;
-  day: string;
-  status: StudentAttendanceStatus;
-}
-
-export interface AttendanceSummary {
-  workingDays: number;
-  presentDays: number;
-  absentDays: number;
-  percentage: number;
-}
-
-export interface StudentInfo {
-  studentId: string;
-  name: string;
-  className: string;
-}
-
-export interface StudentAttendanceResponse {
-  student: StudentInfo;
-  summary: AttendanceSummary;
-  records: StudentAttendanceCalendarRecord[];
-}
-
-export type AttendanceData = StudentAttendanceResponse;
-
 /* =========================================
    ATTENDANCE RESPONSE
 ========================================= */
 
+// Response after saving attendance
 export interface AttendanceResponse {
   success: boolean;
   message: string;
@@ -118,6 +114,7 @@ export interface DailyAttendanceSummary {
    STUDENT ATTENDANCE DTO
 ========================================= */
 
+// Attendance information displayed on student dashboard
 export interface StudentAttendanceDto {
   studentId: number;
   studentName: string;
@@ -133,6 +130,7 @@ export interface StudentAttendanceDto {
    MONTHLY ATTENDANCE
 ========================================= */
 
+// Monthly attendance report
 export interface MonthlyAttendanceReport {
   studentId?: number;
   className: SchoolClass;
@@ -150,6 +148,7 @@ export interface MonthlyAttendanceReport {
    MONTHLY STUDENT ATTENDANCE
 ========================================= */
 
+// Individual student's monthly attendance
 export interface MonthlyStudentAttendance {
   month: number;
   year: number;
@@ -163,12 +162,14 @@ export interface MonthlyStudentAttendance {
    ATTENDANCE FILTERS
 ========================================= */
 
+// Filters used in teacher attendance page
 export interface AttendanceFilters {
   attendanceDate: string;
   className: SchoolClass | "";
   status: AttendanceFilter;
 }
 
+// Filters used in monthly attendance report
 export interface MonthlyAttendanceFilters {
   month: number;
   year: number;

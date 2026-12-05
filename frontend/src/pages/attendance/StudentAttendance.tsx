@@ -4,6 +4,7 @@ import {
   getStudentAttendanceHistory,
   type AttendanceRecord,
 } from "../../services/attendanceService";
+import { getAuthHeaders } from "../../services/authService";
 import "./attendance.css";
 
 const monthNames = [
@@ -30,6 +31,18 @@ export default function StudentAttendance({
   studentName,
   className,
 }: StudentAttendanceProps) {
+  const [resolvedStudentId, setResolvedStudentId] = useState<number | undefined>(
+    studentId
+  );
+  const [resolvedStudentName, setResolvedStudentName] = useState<string>(
+    studentName || ""
+  );
+  const [resolvedClassName, setResolvedClassName] = useState<string>(
+    className || ""
+  );
+  const [profileLoading, setProfileLoading] = useState<boolean>(
+    !(studentId && studentId > 0)
+  );
   const [currentMonth, setCurrentMonth] = useState(
     new Date(new Date().getFullYear(), new Date().getMonth(), 1)
   );
@@ -42,7 +55,69 @@ export default function StudentAttendance({
   const month = currentMonth.getMonth();
 
   useEffect(() => {
-    if (!studentId || studentId <= 0) {
+    if (studentId && studentId > 0) {
+      setResolvedStudentId(studentId);
+      setResolvedStudentName(studentName || "");
+      setResolvedClassName(className || "");
+      setProfileLoading(false);
+      return;
+    }
+
+    let active = true;
+    setProfileLoading(true);
+    setError("");
+
+    fetch("http://localhost:8080/api/students/me", {
+      headers: getAuthHeaders(),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => null);
+          throw new Error(
+            errBody?.message || `Failed to load student profile (${res.status})`
+          );
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!active) return;
+        const id = Number(data?.id);
+        if (Number.isFinite(id) && id > 0) {
+          setResolvedStudentId(id);
+          const fullName = `${data?.firstName ?? ""} ${data?.lastName ?? ""}`.trim();
+          setResolvedStudentName(fullName);
+          setResolvedClassName(data?.studentClass || "");
+        } else {
+          setResolvedStudentId(undefined);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setResolvedStudentId(undefined);
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load student profile."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setProfileLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [studentId, studentName, className]);
+
+  useEffect(() => {
+    if (profileLoading) {
+      return;
+    }
+
+    if (!resolvedStudentId || resolvedStudentId <= 0) {
       setRecords([]);
       setLoading(false);
       return;
@@ -52,7 +127,7 @@ export default function StudentAttendance({
     setLoading(true);
     setError("");
 
-    getStudentAttendanceHistory(studentId)
+    getStudentAttendanceHistory(resolvedStudentId)
       .then((data) => {
         if (active) {
           setRecords(data);
@@ -75,7 +150,7 @@ export default function StudentAttendance({
     return () => {
       active = false;
     };
-  }, [studentId]);
+  }, [resolvedStudentId, profileLoading]);
 
   const monthlyRecords = useMemo(
     () =>
@@ -132,13 +207,22 @@ export default function StudentAttendance({
       )
     : null;
 
-  if (!studentId || studentId <= 0) {
+  if (profileLoading) {
+    return (
+      <div className="student-attendance-page">
+        <h1>Attendance</h1>
+        <div className="attendance-loading">Loading attendance...</div>
+      </div>
+    );
+  }
+
+  if (!resolvedStudentId || resolvedStudentId <= 0) {
     return (
       <div className="student-attendance-page">
         <h1>Attendance</h1>
         <div className="attendance-loading">
-          Student ID is not available. Please connect the logged-in
-          student's ID to this page.
+          {error ||
+            "Student ID is not available. Please connect the logged-in student's ID to this page."}
         </div>
       </div>
     );
@@ -154,11 +238,11 @@ export default function StudentAttendance({
 
         <div className="student-attendance-profile">
           <div className="student-attendance-avatar">
-            {studentName?.charAt(0).toUpperCase() || "S"}
+            {resolvedStudentName?.charAt(0).toUpperCase() || "S"}
           </div>
           <div>
-            <h3>{studentName || "Student"}</h3>
-            <span>{className || "—"}</span>
+            <h3>{resolvedStudentName || "Student"}</h3>
+            <span>{resolvedClassName || "—"}</span>
           </div>
         </div>
       </div>

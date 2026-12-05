@@ -1,6 +1,7 @@
 
-import { useState } from "react";
-import "./StudentExamsResults.css";
+import { useEffect, useState } from "react";
+import { getAuthHeaders } from "../../services/authService";
+import "./exams.css";
 
 type SubjectMark = {
   subject: string;
@@ -14,94 +15,6 @@ type ExamResult = {
   subjects: SubjectMark[];
 };
 
-
-const examResults: ExamResult[] = [
-  {
-    examName: "Unit Test 1",
-    date: "10 Dec 2026",
-    subjects: [
-      { subject: "English", marks: 82, maxMarks: 100 },
-      { subject: "Mathematics", marks: 95, maxMarks: 100 },
-      { subject: "Science", marks: 88, maxMarks: 100 },
-      { subject: "Social Studies", marks: 79, maxMarks: 100 },
-      { subject: "Telugu", marks: 91, maxMarks: 100 },
-      { subject: "Hindi", marks: 85, maxMarks: 100 },
-    ],
-  },
-  {
-    examName: "Unit Test 2",
-    date: "20 Dec 2026",
-    subjects: [
-      { subject: "English", marks: 78, maxMarks: 100 },
-      { subject: "Mathematics", marks: 89, maxMarks: 100 },
-      { subject: "Science", marks: 82, maxMarks: 100 },
-      { subject: "Social Studies", marks: 80, maxMarks: 100 },
-      { subject: "Telugu", marks: 85, maxMarks: 100 },
-      { subject: "Hindi", marks: 78, maxMarks: 100 },
-    ],
-  },
-  {
-    examName: "Unit Test 3",
-    date: "10 Jan 2027",
-    subjects: [
-      { subject: "English", marks: 84, maxMarks: 100 },
-      { subject: "Mathematics", marks: 90, maxMarks: 100 },
-      { subject: "Science", marks: 86, maxMarks: 100 },
-      { subject: "Social Studies", marks: 82, maxMarks: 100 },
-      { subject: "Telugu", marks: 88, maxMarks: 100 },
-      { subject: "Hindi", marks: 80, maxMarks: 100 },
-    ],
-  },
-  {
-    examName: "Unit Test 4",
-    date: "25 Jan 2027",
-    subjects: [
-      { subject: "English", marks: 90, maxMarks: 100 },
-      { subject: "Mathematics", marks: 93, maxMarks: 100 },
-      { subject: "Science", marks: 89, maxMarks: 100 },
-      { subject: "Social Studies", marks: 85, maxMarks: 100 },
-      { subject: "Telugu", marks: 92, maxMarks: 100 },
-      { subject: "Hindi", marks: 87, maxMarks: 100 },
-    ],
-  },
-  {
-    examName: "Quarterly Examination",
-    date: "15 Feb 2027",
-    subjects: [
-      { subject: "English", marks: 76, maxMarks: 100 },
-      { subject: "Mathematics", marks: 88, maxMarks: 100 },
-      { subject: "Science", marks: 81, maxMarks: 100 },
-      { subject: "Social Studies", marks: 85, maxMarks: 100 },
-      { subject: "Telugu", marks: 90, maxMarks: 100 },
-      { subject: "Hindi", marks: 78, maxMarks: 100 },
-    ],
-  },
-  {
-    examName: "Half Yearly Examination",
-    date: "20 Feb 2027",
-    subjects: [
-      { subject: "English", marks: 89, maxMarks: 100 },
-      { subject: "Mathematics", marks: 92, maxMarks: 100 },
-      { subject: "Science", marks: 87, maxMarks: 100 },
-      { subject: "Social Studies", marks: 83, maxMarks: 100 },
-      { subject: "Telugu", marks: 94, maxMarks: 100 },
-      { subject: "Hindi", marks: 86, maxMarks: 100 },
-    ],
-  },
-  {
-    examName: "Final Year Examination",
-    date: "25 Mar 2027",
-    subjects: [
-      { subject: "English", marks: 92, maxMarks: 100 },
-      { subject: "Mathematics", marks: 96, maxMarks: 100 },
-      { subject: "Science", marks: 94, maxMarks: 100 },
-      { subject: "Social Studies", marks: 90, maxMarks: 100 },
-      { subject: "Telugu", marks: 95, maxMarks: 100 },
-      { subject: "Hindi", marks: 91, maxMarks: 100 },
-    ],
-  },
-];
-
 function getGrade(percentage: number) {
   if (percentage >= 90) return "A+";
   if (percentage >= 80) return "A";
@@ -113,9 +26,72 @@ function getGrade(percentage: number) {
 }
 
 function StudentExamResults() {
+  const [examResults, setExamResults] = useState<ExamResult[]>([]);
   const [selectedExam, setSelectedExam] = useState(0);
+  const [loading, setLoading] = useState(true);
 
-  const currentResult = examResults[selectedExam];
+  useEffect(() => {
+    fetch("http://localhost:8080/api/exams/student", {
+      headers: {
+        ...getAuthHeaders(),
+      },
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (Array.isArray(data)) setExamResults(data);
+      })
+      .catch(() => {
+        // Backend not connected yet
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="student-exam-results">
+        <div className="student-result-header">
+          <div>
+            <h1>My Exam Results</h1>
+            <p>View your examination marks and academic performance.</p>
+          </div>
+        </div>
+        <div
+          className="student-result-select-panel"
+          style={{ textAlign: "center", padding: "48px 24px", color: "#64748b" }}
+        >
+          <p style={{ margin: 0 }}>Loading exam results...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (examResults.length === 0) {
+    return (
+      <div className="student-exam-results">
+        <div className="student-result-header">
+          <div>
+            <h1>My Exam Results</h1>
+            <p>View your examination marks and academic performance.</p>
+          </div>
+        </div>
+        <div
+          className="student-result-select-panel"
+          style={{ textAlign: "center", padding: "48px 24px", color: "#64748b" }}
+        >
+          <p style={{ margin: 0, fontWeight: 600, color: "#0f172a", marginBottom: "4px" }}>
+            No exam results available yet
+          </p>
+          <p style={{ margin: 0, fontSize: "14px" }}>
+            Your examination marks will appear here once published.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const currentResult = examResults[selectedExam] ?? examResults[0];
 
   const total = currentResult.subjects.reduce(
     (sum, subject) => sum + subject.marks,

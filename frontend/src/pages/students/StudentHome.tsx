@@ -1,18 +1,36 @@
+import { useEffect, useState } from "react";
+import type { StudentHomeData } from "../../types/student";
+import { getAuthHeaders } from "../../services/authService";
+
+const emptyStudent: StudentHomeData = {
+  firstName: "",
+  lastName: "",
+  dob: "",
+  gender: "",
+  father: "",
+  mother: "",
+  phone: "",
+  address: "",
+  idNumber: "",
+};
 
 export default function StudentHome() {
-  // Dummy student details
-  const student = {
-    firstName: "Anusha",
-    lastName: "Kalluru",
-    dob: "02-10-2004",
-    gender: "Female",
-    father: "Kalluru Ravi Kumar",
-    mother: "Kalluru Lakshmi",
-    phone: "9876543210",
-    address: "Visakhapatnam, Andhra Pradesh",
-    idNumber: "STU2026001",
-    password: "student123",
-  };
+  const [student, setStudent] = useState<StudentHomeData>(emptyStudent);
+
+  useEffect(() => {
+    fetch("http://localhost:8080/api/students/me", {
+      headers: getAuthHeaders(),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setStudent(data);
+      })
+      .catch(() => {
+        // Backend not connected yet
+      });
+  }, []);
+
+  const fullName = `${student.firstName} ${student.lastName}`.trim();
 
   return (
     <div className="student-page">
@@ -22,16 +40,14 @@ export default function StudentHome() {
       {/* Profile Header */}
       <div className="profile-header">
         <div className="profile-avatar">
-          {student.firstName.charAt(0)}
+          {student.firstName ? student.firstName.charAt(0).toUpperCase() : "S"}
         </div>
 
         <div className="profile-details">
-          <h2>
-            {student.firstName} {student.lastName}
-          </h2>
+          <h2>{fullName || "Student"}</h2>
           <p>Student Profile</p>
           <span className="profile-id">
-            ID: {student.idNumber}
+            ID: {student.idNumber || "—"}
           </span>
         </div>
       </div>
@@ -43,47 +59,47 @@ export default function StudentHome() {
         <div className="info-grid">
           <div className="info-item">
             <span>First Name</span>
-            <strong>{student.firstName}</strong>
+            <strong>{student.firstName || "—"}</strong>
           </div>
 
           <div className="info-item">
             <span>Last Name</span>
-            <strong>{student.lastName}</strong>
+            <strong>{student.lastName || "—"}</strong>
           </div>
 
           <div className="info-item">
             <span>Date of Birth</span>
-            <strong>{student.dob}</strong>
+            <strong>{student.dob || "—"}</strong>
           </div>
 
           <div className="info-item">
             <span>Gender</span>
-            <strong>{student.gender}</strong>
+            <strong>{student.gender || "—"}</strong>
           </div>
 
           <div className="info-item">
             <span>Father Name</span>
-            <strong>{student.father}</strong>
+            <strong>{student.father || "—"}</strong>
           </div>
 
           <div className="info-item">
             <span>Mother Name</span>
-            <strong>{student.mother}</strong>
+            <strong>{student.mother || "—"}</strong>
           </div>
 
           <div className="info-item">
             <span>Phone Number</span>
-            <strong>{student.phone}</strong>
+            <strong>{student.phone || "—"}</strong>
           </div>
 
           <div className="info-item">
             <span>ID Number</span>
-            <strong>{student.idNumber}</strong>
+            <strong>{student.idNumber || "—"}</strong>
           </div>
 
           <div className="info-item full-width">
             <span>Address</span>
-            <strong>{student.address}</strong>
+            <strong>{student.address || "—"}</strong>
           </div>
         </div>
       </div>
