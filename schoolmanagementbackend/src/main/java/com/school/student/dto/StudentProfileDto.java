@@ -3,6 +3,7 @@ package com.school.student.dto;
 public class StudentProfileDto {
 
     private Long id;
+    private Long admissionId;
     private String firstName;
     private String lastName;
     private String dob;
@@ -12,6 +13,7 @@ public class StudentProfileDto {
     private String phone;
     private String address;
     private String idNumber;
+    private String studentClass;
 
     public StudentProfileDto() {
     }
@@ -22,6 +24,14 @@ public class StudentProfileDto {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getAdmissionId() {
+        return admissionId;
+    }
+
+    public void setAdmissionId(Long admissionId) {
+        this.admissionId = admissionId;
     }
 
     public String getFirstName() {
@@ -94,5 +104,13 @@ public class StudentProfileDto {
 
     public void setIdNumber(String idNumber) {
         this.idNumber = idNumber;
+    }
+
+    public String getStudentClass() {
+        return studentClass;
+    }
+
+    public void setStudentClass(String studentClass) {
+        this.studentClass = studentClass;
     }
 }

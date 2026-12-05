@@ -1,12 +1,10 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import Input from "../../components/common/Input";
 import Button from "../../components/common/Button";
 import type { AdmissionFormData } from "../../types/admission";
 import { submitAdmission } from "../../services/admin";
 
 export const AdmissionForm: React.FC = () => {
-  const navigate = useNavigate();
   const [form, setForm] = useState<AdmissionFormData>({
     firstName: "",
     lastName: "",
@@ -18,6 +16,7 @@ export const AdmissionForm: React.FC = () => {
     password: "",
     phoneNumber: 0,
     address: "",
+    studentClass: "",
   });
   const [errors, setErrors] = useState<Partial<Record<keyof AdmissionFormData, string>>>({});
 
@@ -35,6 +34,7 @@ export const AdmissionForm: React.FC = () => {
     else if (!/^\d{10}$/.test(String(form.phoneNumber)))
       errs.phoneNumber = "Enter a valid 10‑digit phone number";
     if (!form.address.trim()) errs.address = "Address is required";
+    if (!form.studentClass.trim()) errs.studentClass = "Class is required";
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -74,6 +74,7 @@ export const AdmissionForm: React.FC = () => {
         password: "",
         phoneNumber: 0,
         address: "",
+        studentClass: "",
       });
       setErrors({});
     } catch (error) {
@@ -132,6 +133,25 @@ export const AdmissionForm: React.FC = () => {
           <Input label="Password" type="password" required value={form.password} onChange={handleChange("password")} error={errors.password} />
           <Input label="Phone Number" type="number" required value={form.phoneNumber || ""} onChange={handleNumberChange("phoneNumber")} error={errors.phoneNumber} />
           <Input label="Address" required value={form.address} onChange={handleChange("address")} error={errors.address} />
+          <div className="form-group">
+            <label className="form-label">
+              Class <span style={{ color: "#ef4444" }}>*</span>
+            </label>
+            <select
+              className="form-input"
+              value={form.studentClass}
+              onChange={handleChange("studentClass")}
+              required
+            >
+              <option value="">Select Class</option>
+              <option value="6th">6th</option>
+              <option value="7th">7th</option>
+              <option value="8th">8th</option>
+              <option value="9th">9th</option>
+              <option value="10th">10th</option>
+            </select>
+            {errors.studentClass && <span className="form-error">{errors.studentClass}</span>}
+          </div>
         </div>
         <div style={{ marginTop: "20px", display: "flex", justifyContent: "center" }}>
           <Button type="submit" variant="primary">Submit Application</Button>

@@ -2,8 +2,6 @@ package com.school.student;
 
 import com.school.admission.Admission;
 import com.school.admission.AdmissionRepository;
-import com.school.admission.AdmissionService;
-import com.school.admission.dto.AdmissionResponseDto;
 import com.school.auth.User;
 import com.school.auth.UserRepository;
 import com.school.common.exception.ResourceNotFoundException;
@@ -19,19 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class StudentService {
 
     private final StudentRepository studentRepository;
-    private final AdmissionService admissionService;
     private final AdmissionRepository admissionRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
     public StudentService(
             StudentRepository studentRepository,
-            AdmissionService admissionService,
             AdmissionRepository admissionRepository,
             UserRepository userRepository,
             PasswordEncoder passwordEncoder) {
         this.studentRepository = studentRepository;
-        this.admissionService = admissionService;
         this.admissionRepository = admissionRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
@@ -44,30 +39,12 @@ public class StudentService {
         }
 
         String identifier = username.trim();
-        Optional<User> userOpt = userRepository.findByUsername(identifier);
+        Student student = studentRepository.findByIdCardNumber(identifier)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Student record not found for ID: " + identifier + ". Please ensure the admission is approved."
+                ));
 
-        Optional<Student> studentOpt = studentRepository.findByIdCardNumber(identifier)
-                .or(() -> studentRepository.findByAdmissionNumber(identifier))
-                .or(() -> userOpt.flatMap(user -> studentRepository.findByUserId(user.getId())));
-
-        Optional<AdmissionResponseDto> admissionOpt = findAdmissionByIdentifier(
-                identifier,
-                studentOpt.map(Student::getAdmissionId).orElse(null)
-        );
-
-        if (studentOpt.isPresent()) {
-            return fromStudent(studentOpt.get(), admissionOpt.orElse(null));
-        }
-
-        if (admissionOpt.isPresent()) {
-            return fromAdmission(admissionOpt.get());
-        }
-
-        if (userOpt.isPresent() && "STUDENT".equalsIgnoreCase(userOpt.get().getRole())) {
-            return fromUser(userOpt.get());
-        }
-
-        throw new ResourceNotFoundException("Student profile not found for: " + identifier);
+        return fromStudent(student);
     }
 
     @Transactional
@@ -93,16 +70,12 @@ public class StudentService {
             throw new ResourceNotFoundException("Student account not found for: " + identifier);
         }
 
-        Optional<Student> studentOpt = studentRepository.findByIdCardNumber(identifier)
-                .or(() -> studentRepository.findByAdmissionNumber(identifier))
-                .or(() -> userOpt.flatMap(user -> studentRepository.findByUserId(user.getId())));
+        Optional<Student> studentOpt = studentRepository.findByIdCardNumber(identifier);
+        Optional<Admission> admissionOpt = studentOpt
+                .map(Student::getAdmission)
+                .or(() -> findAdmissionByIdCardNumber(identifier));
 
-        Optional<Admission> admissionOpt = findAdmissionEntity(
-                identifier,
-                studentOpt.map(Student::getAdmissionId).orElse(null)
-        );
-
-        if (userOpt.isEmpty() && admissionOpt.isEmpty()) {
+        if (userOpt.isEmpty() && studentOpt.isEmpty() && admissionOpt.isEmpty()) {
             throw new ResourceNotFoundException("Student record not found for: " + identifier);
         }
 
@@ -111,6 +84,11 @@ public class StudentService {
             currentPasswordMatches = passwordEncoder.matches(
                     request.getCurrentPassword(),
                     userOpt.get().getPasswordHash()
+            );
+        } else if (studentOpt.isPresent()) {
+            currentPasswordMatches = Objects.equals(
+                    request.getCurrentPassword(),
+                    studentOpt.get().getPassword()
             );
         } else {
             currentPasswordMatches = Objects.equals(
@@ -121,6 +99,12 @@ public class StudentService {
 
         if (!currentPasswordMatches) {
             throw new IllegalArgumentException("Current password is incorrect.");
+        }
+
+        if (studentOpt.isPresent()) {
+            Student student = studentOpt.get();
+            student.setPassword(request.getNewPassword());
+            studentRepository.save(student);
         }
 
         if (admissionOpt.isPresent()) {
@@ -136,105 +120,31 @@ public class StudentService {
         }
     }
 
-    private Optional<Admission> findAdmissionEntity(String identifier, Long admissionId) {
-        if (admissionId != null) {
-            Optional<Admission> byId = admissionRepository.findById(admissionId);
-            if (byId.isPresent()) {
-                return byId;
-            }
-        }
-
+    private Optional<Admission> findAdmissionByIdCardNumber(String identifier) {
         return admissionRepository.findAll().stream()
                 .filter(admission -> admission.getIdCardNumber() != null
                         && admission.getIdCardNumber().trim().equals(identifier))
                 .findFirst();
     }
 
-    private Optional<AdmissionResponseDto> findAdmissionByIdentifier(String identifier, Long admissionId) {
-        if (admissionId != null) {
-            try {
-                return Optional.ofNullable(admissionService.getAdmissionById(admissionId));
-            } catch (IllegalArgumentException ignored) {
-                // Fall back to matching by ID card number across admissions
-            }
-        }
-
-        return admissionService.getAllAdmissions().stream()
-                .filter(admission -> admission.getIdCardNumber() != null
-                        && admission.getIdCardNumber().trim().equals(identifier))
-                .findFirst();
-    }
-
-    private StudentProfileDto fromStudent(Student student, AdmissionResponseDto admission) {
+    private StudentProfileDto fromStudent(Student student) {
         StudentProfileDto dto = new StudentProfileDto();
         dto.setId(student.getId());
-        dto.setFirstName(nonBlankOrFallback(student.getFirstName(), admission != null ? admission.getFirstName() : ""));
-        dto.setLastName(nonBlankOrFallback(student.getLastName(), admission != null ? admission.getLastName() : ""));
-        dto.setDob(student.getDateOfBirth() != null
-                ? student.getDateOfBirth().toString()
-                : (admission != null && admission.getDateOfBirth() != null ? admission.getDateOfBirth().toString() : ""));
-        dto.setGender(nonBlankOrFallback(student.getGender(), admission != null ? admission.getGender() : ""));
-        dto.setFather(nonBlankOrFallback(student.getFatherName(), admission != null ? admission.getFatherName() : ""));
-        dto.setMother(nonBlankOrFallback(student.getMotherName(), admission != null ? admission.getMotherName() : ""));
-        dto.setPhone(nonBlankOrFallback(student.getPhone(), admission != null ? admission.getPhoneNumber() : ""));
-        dto.setAddress(nonBlankOrFallback(student.getAddress(), admission != null ? admission.getAddress() : ""));
-        dto.setIdNumber(nonBlankOrFallback(
-                student.getIdCardNumber(),
-                nonBlankOrFallback(student.getAdmissionNumber(), admission != null ? admission.getIdCardNumber() : "")
-        ));
-        return dto;
-    }
-
-    private StudentProfileDto fromAdmission(AdmissionResponseDto admission) {
-        StudentProfileDto dto = new StudentProfileDto();
-        dto.setId(admission.getId());
-        dto.setFirstName(nullSafe(admission.getFirstName()));
-        dto.setLastName(nullSafe(admission.getLastName()));
-        dto.setDob(admission.getDateOfBirth() != null ? admission.getDateOfBirth().toString() : "");
-        dto.setGender(nullSafe(admission.getGender()));
-        dto.setFather(nullSafe(admission.getFatherName()));
-        dto.setMother(nullSafe(admission.getMotherName()));
-        dto.setPhone(nullSafe(admission.getPhoneNumber()));
-        dto.setAddress(nullSafe(admission.getAddress()));
-        dto.setIdNumber(nullSafe(admission.getIdCardNumber()));
-        return dto;
-    }
-
-    private StudentProfileDto fromUser(User user) {
-        StudentProfileDto dto = new StudentProfileDto();
-        dto.setId(user.getId());
-        String fullName = nullSafe(user.getFullName()).trim();
-        if (!fullName.isEmpty()) {
-            int spaceIdx = fullName.indexOf(' ');
-            if (spaceIdx > 0) {
-                dto.setFirstName(fullName.substring(0, spaceIdx));
-                dto.setLastName(fullName.substring(spaceIdx + 1).trim());
-            } else {
-                dto.setFirstName(fullName);
-                dto.setLastName("");
-            }
-        } else {
-            dto.setFirstName("");
-            dto.setLastName("");
-        }
-        dto.setDob("");
-        dto.setGender("");
-        dto.setFather("");
-        dto.setMother("");
-        dto.setPhone(nullSafe(user.getPhone()));
-        dto.setAddress("");
-        dto.setIdNumber(nullSafe(user.getUsername()));
+        dto.setAdmissionId(student.getAdmission() != null ? student.getAdmission().getId() : null);
+        dto.setFirstName(nullSafe(student.getFirstName()));
+        dto.setLastName(nullSafe(student.getLastName()));
+        dto.setDob(student.getDateOfBirth() != null ? student.getDateOfBirth().toString() : "");
+        dto.setGender(nullSafe(student.getGender()));
+        dto.setFather(nullSafe(student.getFatherName()));
+        dto.setMother(nullSafe(student.getMotherName()));
+        dto.setPhone(nullSafe(student.getPhoneNumber()));
+        dto.setAddress(nullSafe(student.getAddress()));
+        dto.setIdNumber(nullSafe(student.getIdCardNumber()));
+        dto.setStudentClass(nullSafe(student.getStudentClass()));
         return dto;
     }
 
     private static String nullSafe(String value) {
         return value != null ? value : "";
-    }
-
-    private static String nonBlankOrFallback(String primary, String fallback) {
-        if (primary != null && !primary.isBlank()) {
-            return primary;
-        }
-        return fallback != null ? fallback : "";
     }
 }

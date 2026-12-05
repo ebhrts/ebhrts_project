@@ -13,6 +13,7 @@ const emptyStudent: StudentHomeData = {
   phone: "",
   address: "",
   idNumber: "",
+  studentClass: "",
 };
 
 export default function StudentHome() {
@@ -152,7 +153,9 @@ export default function StudentHome() {
 
         <div className="profile-details">
           <h2>{loading ? "Loading profile..." : fullName || "Student"}</h2>
-          <p>Student Profile</p>
+          <p>
+            {student.studentClass ? `Class: ${student.studentClass}` : "Student Profile"}
+          </p>
           <span className="profile-id">
             ID: {student.idNumber || "—"}
           </span>
@@ -202,6 +205,11 @@ export default function StudentHome() {
           <div className="info-item">
             <span>ID Number</span>
             <strong>{student.idNumber || "—"}</strong>
+          </div>
+
+          <div className="info-item">
+            <span>Class</span>
+            <strong>{student.studentClass || "—"}</strong>
           </div>
 
           <div className="info-item full-width">
