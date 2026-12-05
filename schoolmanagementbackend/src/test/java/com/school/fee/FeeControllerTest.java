@@ -1,0 +1,108 @@
+package com.school.fee;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class FeeControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Test
+    @WithMockUser(username = "teacher1", roles = "TEACHER")
+    void teacherCanLoadAndSearchStudentFeesFromDatabase() throws Exception {
+        MvcResult listResult = mockMvc.perform(get("/api/fees/teacher/students"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode rows = objectMapper.readTree(listResult.getResponse().getContentAsString());
+        assertThat(rows.isArray()).isTrue();
+
+        if (!rows.isEmpty()) {
+            JsonNode first = rows.get(0);
+            if (!first.get("studentId").isNull()) {
+                String sid = first.get("studentId").asText();
+                MvcResult bySid = mockMvc.perform(get("/api/fees/teacher/students").param("query", sid))
+                        .andExpect(status().isOk())
+                        .andReturn();
+                assertThat(objectMapper.readTree(bySid.getResponse().getContentAsString()).size()).isGreaterThanOrEqualTo(1);
+            }
+            if (!first.get("admissionId").isNull()) {
+                String aid = first.get("admissionId").asText();
+                MvcResult byAid = mockMvc.perform(get("/api/fees/teacher/students").param("query", aid))
+                        .andExpect(status().isOk())
+                        .andReturn();
+                assertThat(objectMapper.readTree(byAid.getResponse().getContentAsString()).size()).isGreaterThanOrEqualTo(1);
+            }
+            if (!first.get("idCardNumber").isNull() && !first.get("idCardNumber").asText().isBlank()) {
+                String card = first.get("idCardNumber").asText();
+                MvcResult byCard = mockMvc.perform(get("/api/fees/teacher/students").param("query", card))
+                        .andExpect(status().isOk())
+                        .andReturn();
+                assertThat(objectMapper.readTree(byCard.getResponse().getContentAsString()).size()).isGreaterThanOrEqualTo(1);
+            }
+        }
+
+        MvcResult emptyResult = mockMvc.perform(get("/api/fees/teacher/students").param("query", "__NON_EXISTENT_ID__"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(emptyResult.getResponse().getContentAsString())).isEmpty();
+    }
+
+    @Test
+    @Transactional
+    @WithMockUser(username = "teacher1", roles = "TEACHER")
+    void teacherCanUpdateStudentFeeInTransaction() throws Exception {
+        MvcResult listResult = mockMvc.perform(get("/api/fees/teacher/students"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode rows = objectMapper.readTree(listResult.getResponse().getContentAsString());
+        if (rows.isEmpty()) {
+            return;
+        }
+
+        JsonNode first = rows.get(0);
+        String identifier = !first.get("idCardNumber").isNull() && !first.get("idCardNumber").asText().isBlank()
+                ? first.get("idCardNumber").asText()
+                : !first.get("admissionId").isNull()
+                    ? first.get("admissionId").asText()
+                    : first.get("studentId").asText();
+
+        String body = objectMapper.writeValueAsString(java.util.Map.of(
+                "query", identifier,
+                "totalFee", 40000,
+                "amountPaid", 15000
+        ));
+
+        MvcResult updateResult = mockMvc.perform(put("/api/fees/teacher/update")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode updated = objectMapper.readTree(updateResult.getResponse().getContentAsString());
+        assertThat(updated.get("totalFee").decimalValue()).isEqualByComparingTo("40000");
+        assertThat(updated.get("totalPaid").decimalValue()).isEqualByComparingTo("15000");
+        assertThat(updated.get("term1Paid").decimalValue()).isEqualByComparingTo("10000");
+        assertThat(updated.get("term2Paid").decimalValue()).isEqualByComparingTo("5000");
+        assertThat(updated.get("pendingAmount").decimalValue()).isEqualByComparingTo("25000");
+    }
+}

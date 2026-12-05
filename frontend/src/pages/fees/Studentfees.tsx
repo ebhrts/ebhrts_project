@@ -1,6 +1,11 @@
 
 import { useEffect, useState } from "react";
-import { getAuthHeaders } from "../../services/authService";
+import {
+  addPayment,
+  getCurrentStudentForFees,
+  getPaymentHistory,
+  getStudentFees,
+} from "../../services/fees";
 import "./fees.css";
 
 interface Payment {
@@ -23,6 +28,7 @@ export default function StudentFees() {
     studentId: "",
     className: "",
   });
+  const [feeId, setFeeId] = useState<number | null>(null);
   const [tuitionFee, setTuitionFee] = useState(0);
   const [transportFee, setTransportFee] = useState(0);
   const totalFee = tuitionFee + transportFee;
@@ -30,20 +36,60 @@ export default function StudentFees() {
   const [terms, setTerms] = useState<Term[]>([]);
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/fees/student", {
-      headers: getAuthHeaders(),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data) return;
-        if (data.student) setStudentInfo(data.student);
-        if (typeof data.tuitionFee === "number") setTuitionFee(data.tuitionFee);
-        if (typeof data.transportFee === "number") setTransportFee(data.transportFee);
-        if (Array.isArray(data.terms)) setTerms(data.terms);
-      })
-      .catch(() => {
-        // Backend not connected yet
-      });
+    let active = true;
+
+    const loadStudentFees = async () => {
+      try {
+        const profile = await getCurrentStudentForFees();
+        if (!active || !profile?.id) return;
+
+        setStudentInfo({
+          name: `${profile.firstName || ""} ${profile.lastName || ""}`.trim(),
+          studentId: String(profile.idNumber || profile.id),
+          className: profile.studentClass || "",
+        });
+
+        const fees = await getStudentFees(Number(profile.id));
+        if (!active || !Array.isArray(fees) || fees.length === 0) return;
+
+        const currentFee = fees[0];
+        setFeeId(currentFee.id);
+        setTuitionFee(Number(currentFee.tuitionFee || 0));
+        setTransportFee(Number(currentFee.transportFee || 0));
+
+        const history = await getPaymentHistory(currentFee.id).catch(() => []);
+        if (!active) return;
+
+        const termAmount = Number(currentFee.totalFee || 0) / 4;
+        const builtTerms: Term[] = [1, 2, 3, 4].map((termNum) => {
+          const termPayments: Payment[] = history
+            .filter((p) => p.termNumber === termNum)
+            .map((p) => ({
+              id: p.id,
+              amount: Number(p.amount),
+              date: p.paymentDate,
+              method: p.paymentMethod,
+            }));
+
+          const paid = termPayments.reduce((sum, p) => sum + p.amount, 0);
+          return {
+            term: termNum,
+            amount: termAmount,
+            paid,
+            payments: termPayments,
+          };
+        });
+
+        setTerms(builtTerms);
+      } catch {
+        // Keep empty state on error
+      }
+    };
+
+    loadStudentFees();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const [selectedTerm, setSelectedTerm] = useState<number | null>(null);
@@ -101,7 +147,7 @@ export default function StudentFees() {
     setShowPaymentOptions(true);
   };
 
-  const handlePayment = () => {
+  const handlePayment = async () => {
     if (!selectedTerm || !selectedTermData || !paymentMethod) {
       alert("Please select a payment method.");
       return;
@@ -114,28 +160,45 @@ export default function StudentFees() {
       return;
     }
 
-    const newPayment: Payment = {
-      id: Date.now(),
-      amount,
-      date: new Date().toLocaleDateString("en-IN"),
-      method: paymentMethod,
-    };
+    try {
+      let savedPayment: Payment = {
+        id: Date.now(),
+        amount,
+        date: new Date().toLocaleDateString("en-IN"),
+        method: paymentMethod,
+      };
 
-    setTerms((previousTerms) =>
-      previousTerms.map((term) =>
-        term.term === selectedTerm
-          ? {
-              ...term,
-              paid: term.paid + amount,
-              payments: [...term.payments, newPayment],
-            }
-          : term
-      )
-    );
+      if (feeId !== null) {
+        const res = await addPayment(feeId, {
+          termNumber: selectedTerm,
+          amount,
+          paymentMethod,
+        });
+        savedPayment = {
+          id: res.id,
+          amount: Number(res.amount),
+          date: res.paymentDate,
+          method: res.paymentMethod,
+        };
+      }
 
-    alert("Payment Successful!");
+      setTerms((previousTerms) =>
+        previousTerms.map((term) =>
+          term.term === selectedTerm
+            ? {
+                ...term,
+                paid: term.paid + savedPayment.amount,
+                payments: [...term.payments, savedPayment],
+              }
+            : term
+        )
+      );
 
-    closePayment();
+      alert("Payment Successful!");
+      closePayment();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Payment failed.");
+    }
   };
 
   return (

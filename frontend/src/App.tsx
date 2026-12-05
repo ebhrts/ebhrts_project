@@ -22,7 +22,7 @@ import {
 } from './services/noticeApi';
 import { getTeachers } from './services/teacher';
 import type { Notice } from './types/notice';
-import type { Teacher, TeacherFormData } from './types/Teacher';
+import type { Teacher } from './types/Teacher';
 import {
   countUnreadNotices,
   saveSeenNoticeIds,
@@ -30,6 +30,7 @@ import {
 } from './utils/noticeBadge';
 
 import TeacherHome from './pages/teachers/TeacherHome';
+import TeacherClassStudents from './pages/teachers/TeacherClassStudents';
 import TeacherTimetable from './pages/timetable/TeacherTimetable';
 
 const StudentDashboard = lazy(() => import('./pages/students/StudentDashboard'));
@@ -50,9 +51,6 @@ import StudentProfile from './pages/students/StudentProfile';
 const TeacherProfileRoute: React.FC<{ teachers: Teacher[] }> = ({ teachers }) => {
   const { id } = useParams<{ id: string }>();
   const teacher = teachers.find((t) => t.id === Number(id));
-  if (!teacher) {
-    return <Navigate to="/admin/teachers" replace />;
-  }
   return <TeacherProfile teacher={teacher} />;
 };
 
@@ -84,7 +82,9 @@ export const App: React.FC = () => {
       });
   }, []);
 
-  useEffect(() => {
+  const refreshTeachers = useCallback(() => {
+    const role = localStorage.getItem('userRole');
+    if (!localStorage.getItem('token') || role === 'STUDENT') return;
     getTeachers()
       .then((data) => {
         if (Array.isArray(data)) setTeachers(data);
@@ -94,15 +94,22 @@ export const App: React.FC = () => {
       });
   }, []);
 
-  const handleAddTeacher = (data: TeacherFormData) => {
-    const nextId = teachers.length ? Math.max(...teachers.map((t) => t.id)) + 1 : 1;
-    setTeachers((prev) => [...prev, { id: nextId, ...data }]);
+  const refreshOnAuth = useCallback(() => {
+    refreshNotices();
+    refreshTeachers();
+  }, [refreshNotices, refreshTeachers]);
+
+  const handleAddTeacher = (savedTeacher: Teacher) => {
+    setTeachers((prev) => [...prev, savedTeacher]);
   };
 
-  const handleUpdateTeacher = (id: number, data: TeacherFormData) => {
-    setTeachers((prev) =>
-      prev.map((t) => (t.id === id ? { id, ...data } : t))
-    );
+  const handleUpdateTeacher = (savedTeacher: Teacher) => {
+    setTeachers((prev) => {
+      const exists = prev.some((t) => t.id === savedTeacher.id);
+      return exists
+        ? prev.map((t) => (t.id === savedTeacher.id ? savedTeacher : t))
+        : [...prev, savedTeacher];
+    });
   };
 
   const handleDeleteTeacher = (id: number) => {
@@ -165,7 +172,7 @@ export const App: React.FC = () => {
 
   return (
     <BrowserRouter>
-      <NoticeSyncOnAuth onRefresh={refreshNotices} />
+      <NoticeSyncOnAuth onRefresh={refreshOnAuth} />
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
         <Routes>
           {/* 1. Public School Landing Page */}
@@ -204,6 +211,7 @@ export const App: React.FC = () => {
               element={<TeacherDashboard unreadNoticeCount={teacherUnreadCount} />}
             >
               <Route index element={<TeacherHome />} />
+              <Route path="students" element={<TeacherClassStudents />} />
               <Route path="schedule" element={<TeacherTimetable />} />
               <Route path="attendance" element={<StudentAttendanceEdit />} />
               <Route path="fees" element={<TeacherFees />} />
