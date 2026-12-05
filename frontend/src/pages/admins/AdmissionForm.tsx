@@ -28,7 +28,9 @@ export const AdmissionForm: React.FC = () => {
     if (!form.motherName.trim()) errs.motherName = "Mother name is required";
     if (!form.dateOfBirth) errs.dateOfBirth = "Date of birth is required";
     if (!form.gender) errs.gender = "Gender is required";
-    if (!form.idCardNumber || form.idCardNumber <= 0) errs.idCardNumber = "ID card number is required";
+    if (!form.idCardNumber || form.idCardNumber <= 0) errs.idCardNumber = "ID card is required";
+    else if (!/^\d{6}$/.test(String(form.idCardNumber)))
+      errs.idCardNumber = "Enter a valid 6-digit ID card";
     if (!form.password) errs.password = "Password is required";
     if (!form.phoneNumber) errs.phoneNumber = "Phone number is required";
     else if (!/^\d{10}$/.test(String(form.phoneNumber)))
@@ -129,7 +131,7 @@ export const AdmissionForm: React.FC = () => {
             </select>
             {errors.gender && <span className="form-error">{errors.gender}</span>}
           </div>
-          <Input label="ID Card Number" type="number" required value={form.idCardNumber || ""} onChange={handleNumberChange("idCardNumber")} error={errors.idCardNumber} />
+          <Input label="ID Card" type="number" required value={form.idCardNumber || ""} onChange={handleNumberChange("idCardNumber")} error={errors.idCardNumber} />
           <Input label="Password" type="password" required value={form.password} onChange={handleChange("password")} error={errors.password} />
           <Input label="Phone Number" type="number" required value={form.phoneNumber || ""} onChange={handleNumberChange("phoneNumber")} error={errors.phoneNumber} />
           <Input label="Address" required value={form.address} onChange={handleChange("address")} error={errors.address} />

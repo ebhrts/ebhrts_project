@@ -12,9 +12,9 @@ public class AdmissionResponseDto {
     private LocalDate dateOfBirth;
     private String gender;
     private String idCardNumber;
+    private String password;
     private String phoneNumber;
     private String address;
-    private String studentClass;
     private String status;
 
     public AdmissionResponseDto() {
@@ -84,6 +84,14 @@ public class AdmissionResponseDto {
         this.idCardNumber = idCardNumber;
     }
 
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
+    }
+
     public String getPhoneNumber() {
         return phoneNumber;
     }
@@ -98,14 +106,6 @@ public class AdmissionResponseDto {
 
     public void setAddress(String address) {
         this.address = address;
-    }
-
-    public String getStudentClass() {
-        return studentClass;
-    }
-
-    public void setStudentClass(String studentClass) {
-        this.studentClass = studentClass;
     }
 
     public String getStatus() {

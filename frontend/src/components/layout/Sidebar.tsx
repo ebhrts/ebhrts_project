@@ -1,5 +1,5 @@
-import React from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Users,
@@ -11,6 +11,7 @@ import {
   School,
   LogOut,
 } from "lucide-react";
+import { getAdmissions } from "../../services/admin";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -58,6 +59,22 @@ const navLinks = [
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    getAdmissions()
+      .then((data) => {
+        if (Array.isArray(data)) {
+          const count = data.filter(
+            (item: { status?: string }) =>
+              !item.status || item.status.toLowerCase() === "pending"
+          ).length;
+          setPendingCount(count);
+        }
+      })
+      .catch(() => {});
+  }, [location.pathname]);
 
   const handleLogout = () => {
     localStorage.removeItem("user");
@@ -85,7 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           </div>
           <div className="logo-text">
             <h2>EduSchool</h2>
-            <p>Admin Portal (K-10)</p>
+            <p>Admin Portal </p>
           </div>
           {/* Mobile Close Button */}
           <button
@@ -120,8 +137,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 >
                   <Icon size={19} className="nav-icon" />
                   <span className="nav-label">{item.name}</span>
-                  {item.badge && (
-                    <span className="nav-badge-pill">{item.badge}</span>
+                  {item.path === "/admin/students" && pendingCount > 0 ? (
+                    <span className="nav-badge-pill">{pendingCount}</span>
+                  ) : (
+                    item.badge && <span className="nav-badge-pill">{item.badge}</span>
                   )}
                 </NavLink>
               );

@@ -1,87 +1,49 @@
 
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Save } from "lucide-react";
 
 import type { Teacher, TeacherFormData } from "../../types/Teacher";
 import { subjectCategories, schoolClasses } from "../../types/teacherData";
-import { getTeacherById, updateTeacher } from "../../services/teacher";
+import { updateTeacher } from "../../services/teacher";
 import "./admins.css";
 
 interface EditTeacherProps {
   teachers: Teacher[];
-  onUpdateTeacher: (teacher: Teacher) => void;
+  onUpdateTeacher: (id: number, data: TeacherFormData) => void;
 }
-
-function toTeacherFormData(teacher: Teacher): TeacherFormData {
-  return {
-    employeeCode: teacher.employeeCode,
-    fullName: teacher.fullName,
-    email: teacher.email,
-    phone: teacher.phone,
-    qualification: teacher.qualification,
-    subjects: Array.isArray(teacher.subjects) ? [...teacher.subjects] : [],
-    classTeacherFor: teacher.classTeacherFor || "",
-    password: "",
-  };
-}
-
-const emptyForm: TeacherFormData = {
-  employeeCode: "",
-  fullName: "",
-  email: "",
-  phone: "",
-  qualification: "",
-  subjects: [],
-  classTeacherFor: "",
-  password: "",
-};
 
 function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
 
-  const teacherFromProps = teachers.find((item) => item.id === Number(id));
-  const [fetchedTeacher, setFetchedTeacher] = useState<Teacher | null>(null);
-  const [loading, setLoading] = useState(!teacherFromProps);
+  const teacher = teachers.find((item) => item.id === Number(id));
 
-  const teacher = teacherFromProps ?? fetchedTeacher;
+  const initialForm: TeacherFormData = teacher
+    ? {
+        employeeCode: teacher.employeeCode,
+        fullName: teacher.fullName,
+        email: teacher.email,
+        phone: teacher.phone,
+        qualification: teacher.qualification,
+        subjects: [...(teacher.subjects || [])],
+        classTeacherFor: teacher.classTeacherFor ?? "",
+        password: "",
+      }
+    : {
+        employeeCode: "",
+        fullName: "",
+        email: "",
+        phone: "",
+        qualification: "",
+        subjects: [],
+        classTeacherFor: "",
+        password: "",
+      };
 
-  const [form, setForm] = useState<TeacherFormData>(() =>
-    teacherFromProps ? toTeacherFormData(teacherFromProps) : emptyForm
-  );
+  const [form, setForm] = useState<TeacherFormData>(initialForm);
 
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (teacherFromProps || !id) return;
-    let cancelled = false;
-    getTeacherById(id)
-      .then((data) => {
-        if (!cancelled && data) {
-          setFetchedTeacher(data);
-          setForm(toTeacherFormData(data));
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [id, teacherFromProps]);
-
-  if (loading && !teacher) {
-    return (
-      <div className="edit-teacher-page">
-        <p>Loading teacher details...</p>
-      </div>
-    );
-  }
 
   if (!teacher) {
     return (
@@ -126,14 +88,11 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
     }
 
     try {
-      const savedTeacher = await updateTeacher(
-        teacher.id,
-        form as unknown as Record<string, unknown>
-      );
-      onUpdateTeacher(savedTeacher);
+      await updateTeacher(teacher.id, form as unknown as Record<string, unknown>);
+      onUpdateTeacher(teacher.id, form);
       navigate(`/admin/teachers/${teacher.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update teacher.");
+      setError(err instanceof Error ? err.message : "Failed to update teacher");
     }
   };
 
@@ -215,15 +174,15 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
           </div>
 
           <div className="form-group">
-            <label htmlFor="password">New Password (optional)</label>
+            <label htmlFor="password">Password *</label>
             <input
               id="password"
               type="password"
               name="password"
-              value={form.password ?? ""}
+              value={form.password}
               onChange={handleChange}
-              placeholder="Leave blank to keep existing"
               minLength={8}
+              required
             />
           </div>
         </div>

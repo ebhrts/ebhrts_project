@@ -18,7 +18,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
       case "/admin":
         return {
           title: "School Dashboard Overview",
-          subtitle: "School Student Admission & Profile Management (Nursery to Class 10)",
+          subtitle: "School Student Admission & Profile Management ",
         };
       case "/admin/admission-form":
         return {

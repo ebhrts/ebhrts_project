@@ -4,10 +4,8 @@ import com.school.admission.dto.AdmissionRequestDto;
 import com.school.admission.dto.AdmissionResponseDto;
 import com.school.auth.User;
 import com.school.auth.UserRepository;
-import com.school.common.exception.ResourceNotFoundException;
-import com.school.student.Student;
-import com.school.student.StudentRepository;
 import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,29 +13,25 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AdmissionService {
 
-    private static final String STATUS_PENDING = "Pending";
-    private static final String STATUS_APPROVED = "Approved";
-
     private final AdmissionRepository admissionRepository;
-    private final StudentRepository studentRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JdbcTemplate jdbcTemplate;
 
     public AdmissionService(
             AdmissionRepository admissionRepository,
-            StudentRepository studentRepository,
             UserRepository userRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            JdbcTemplate jdbcTemplate) {
         this.admissionRepository = admissionRepository;
-        this.studentRepository = studentRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Transactional
     public AdmissionResponseDto createAdmission(AdmissionRequestDto request) {
-        String idCardNumber = request.getIdCardNumber().trim();
-        if (admissionRepository.existsByIdCardNumber(idCardNumber)) {
+        if (admissionRepository.existsByIdCardNumber(request.getIdCardNumber())) {
             throw new IllegalArgumentException("An admission with this ID card number already exists");
         }
 
@@ -48,48 +42,24 @@ public class AdmissionService {
         admission.setMotherName(request.getMotherName().trim());
         admission.setDateOfBirth(request.getDateOfBirth());
         admission.setGender(request.getGender());
-        admission.setIdCardNumber(idCardNumber);
+        admission.setIdCardNumber(request.getIdCardNumber());
         admission.setPassword(request.getPassword());
         admission.setPhoneNumber(request.getPhoneNumber());
         admission.setAddress(request.getAddress().trim());
-        admission.setStudentClass(request.getStudentClass().trim());
-        admission.setStatus(STATUS_PENDING);
 
         Admission saved = admissionRepository.save(admission);
-        ensureStudentUserExists(saved);
+
+        if (request.getPassword() != null && !request.getPassword().isBlank()) {
+            User user = new User();
+            user.setUsername(request.getIdCardNumber());
+            user.setFullName(request.getFirstName().trim() + " " + request.getLastName().trim());
+            user.setPhone(request.getPhoneNumber());
+            user.setRole("STUDENT");
+            user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+            userRepository.save(user);
+        }
 
         return toResponseDto(saved);
-    }
-
-    @Transactional
-    public AdmissionResponseDto approveAdmission(Long id) {
-        Admission admission = admissionRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Admission not found with id: " + id));
-
-        if (!studentRepository.existsByAdmissionId(admission.getId())) {
-            Student student = new Student();
-            student.setAdmission(admission);
-            student.setFirstName(admission.getFirstName());
-            student.setLastName(admission.getLastName());
-            student.setFatherName(admission.getFatherName());
-            student.setMotherName(admission.getMotherName());
-            student.setDateOfBirth(admission.getDateOfBirth());
-            student.setGender(admission.getGender());
-            student.setIdCardNumber(admission.getIdCardNumber());
-            student.setPassword(admission.getPassword());
-            student.setPhoneNumber(admission.getPhoneNumber());
-            student.setAddress(admission.getAddress());
-            student.setStudentClass(admission.getStudentClass());
-            studentRepository.save(student);
-        }
-
-        if (!STATUS_APPROVED.equalsIgnoreCase(admission.getStatus())) {
-            admission.setStatus(STATUS_APPROVED);
-            admission = admissionRepository.save(admission);
-        }
-
-        ensureStudentUserExists(admission);
-        return toResponseDto(admission);
     }
 
     @Transactional(readOnly = true)
@@ -103,24 +73,52 @@ public class AdmissionService {
     @Transactional(readOnly = true)
     public AdmissionResponseDto getAdmissionById(Long id) {
         Admission admission = admissionRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Admission not found with id: " + id));
+                .orElseThrow(() -> new IllegalArgumentException("Admission not found with id: " + id));
         return toResponseDto(admission);
     }
 
-    private void ensureStudentUserExists(Admission admission) {
-        if (admission.getPassword() == null || admission.getPassword().isBlank()) {
-            return;
+    @Transactional
+    public AdmissionResponseDto updateAdmission(Long id, AdmissionRequestDto request) {
+        Admission admission = admissionRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Admission not found with id: " + id));
+
+        admission.setFirstName(request.getFirstName().trim());
+        admission.setLastName(request.getLastName().trim());
+        admission.setFatherName(request.getFatherName().trim());
+        admission.setMotherName(request.getMotherName().trim());
+        admission.setDateOfBirth(request.getDateOfBirth());
+        admission.setGender(request.getGender());
+        admission.setIdCardNumber(request.getIdCardNumber());
+        if (request.getPassword() != null && !request.getPassword().isBlank()) {
+            admission.setPassword(request.getPassword());
         }
-        if (userRepository.findByUsername(admission.getIdCardNumber()).isPresent()) {
-            return;
-        }
-        User user = new User();
-        user.setUsername(admission.getIdCardNumber());
-        user.setFullName(admission.getFirstName() + " " + admission.getLastName());
-        user.setPhone(admission.getPhoneNumber());
-        user.setRole("STUDENT");
-        user.setPasswordHash(passwordEncoder.encode(admission.getPassword()));
-        userRepository.save(user);
+        admission.setPhoneNumber(request.getPhoneNumber());
+        admission.setAddress(request.getAddress().trim());
+
+        Admission saved = admissionRepository.save(admission);
+        return toResponseDto(saved);
+    }
+
+    @Transactional
+    public AdmissionResponseDto approveAdmission(Long id) {
+        Admission admission = admissionRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Admission not found with id: " + id));
+        admission.setStatus("Approved");
+        return toResponseDto(admissionRepository.save(admission));
+    }
+
+    @Transactional
+    public void deleteAdmission(Long id) {
+        admissionRepository.findById(id).ifPresent(admission -> {
+            jdbcTemplate.update(
+                    "DELETE FROM students WHERE admission_id = ? OR id_card_number = ?",
+                    admission.getId(),
+                    admission.getIdCardNumber()
+            );
+            userRepository.findByUsername(admission.getIdCardNumber())
+                    .ifPresent(userRepository::delete);
+            admissionRepository.delete(admission);
+        });
     }
 
     private AdmissionResponseDto toResponseDto(Admission admission) {
@@ -133,9 +131,9 @@ public class AdmissionService {
         dto.setDateOfBirth(admission.getDateOfBirth());
         dto.setGender(admission.getGender());
         dto.setIdCardNumber(admission.getIdCardNumber());
+        dto.setPassword(admission.getPassword());
         dto.setPhoneNumber(admission.getPhoneNumber());
         dto.setAddress(admission.getAddress());
-        dto.setStudentClass(admission.getStudentClass());
         dto.setStatus(admission.getStatus());
         return dto;
     }

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 import type { Teacher } from "../../types/Teacher";
-import { deleteTeacher, getTeachers } from "../../services/teacher";
+import { getTeachers, deleteTeacher } from "../../services/teacher";
 import "./admins.css";
 
 interface TeacherDirectoryProps {
@@ -44,25 +44,21 @@ function TeacherDirectory({
 
   const [search, setSearch] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("All");
-  const [fetchedTeachers, setFetchedTeachers] = useState<Teacher[] | null>(null);
-  const [deleteError, setDeleteError] = useState("");
+  const [teacherList, setTeacherList] = useState<Teacher[]>(teachers);
 
   useEffect(() => {
-    let cancelled = false;
+    setTeacherList(teachers);
+  }, [teachers]);
+
+  useEffect(() => {
     getTeachers()
       .then((data) => {
-        if (!cancelled && Array.isArray(data)) {
-          setFetchedTeachers(data);
+        if (Array.isArray(data) && data.length > 0) {
+          setTeacherList(data);
         }
       })
       .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
-
-  const teacherList = fetchedTeachers ?? teachers;
 
   const filteredTeachers = useMemo(() => {
     return teacherList.filter((teacher) => {
@@ -90,19 +86,14 @@ function TeacherDirectory({
       `Are you sure you want to delete ${teacher.fullName}?`
     );
 
-    if (!confirmed) return;
-
-    setDeleteError("");
-    try {
-      await deleteTeacher(teacher.id);
-      setFetchedTeachers((prev) =>
-        prev ? prev.filter((item) => item.id !== teacher.id) : prev
-      );
-      onDeleteTeacher(teacher.id);
-    } catch (err) {
-      setDeleteError(
-        err instanceof Error ? err.message : "Failed to delete teacher."
-      );
+    if (confirmed) {
+      try {
+        await deleteTeacher(teacher.id);
+        setTeacherList((prev) => prev.filter((t) => t.id !== teacher.id));
+        onDeleteTeacher(teacher.id);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : "Failed to delete teacher");
+      }
     }
   };
 
@@ -158,10 +149,8 @@ function TeacherDirectory({
       </div>
 
       <div className="teacher-results">
-        Showing {filteredTeachers.length} of {teacherList.length} teachers
+        Showing {filteredTeachers.length} of {teachers.length} teachers
       </div>
-
-      {deleteError && <p className="form-error">{deleteError}</p>}
 
       <div className="teacher-grid">
         {filteredTeachers.length > 0 ? (

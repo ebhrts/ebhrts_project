@@ -31,7 +31,7 @@ public class TeacherController {
         return ResponseEntity.status(HttpStatus.CREATED).body(teacherService.createTeacher(teacher));
     }
 
-    @GetMapping("/admin/teachers")
+    @GetMapping({"/admin/teachers", "/teachers"})
     public ResponseEntity<List<Teacher>> getAllTeachers() {
         return ResponseEntity.ok(teacherService.getAllTeachers());
     }
@@ -65,6 +65,12 @@ public class TeacherController {
     @GetMapping("/teachers")
     public ResponseEntity<List<Teacher>> getTeachersList() {
         return ResponseEntity.ok(teacherService.getAllTeachers());
+    }
+
+    @DeleteMapping("/admin/teachers/{id}")
+    public ResponseEntity<Void> deleteTeacher(@PathVariable Long id) {
+        teacherService.deleteTeacher(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/teachers/me")
