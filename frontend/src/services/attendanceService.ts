@@ -1,4 +1,5 @@
 import type { AttendanceData } from "../types/attendance";
+import { getAuthHeaders } from "./authService";
 
 const ATTENDANCE_API_URL = "http://localhost:8080/api/attendance/student";
 
@@ -7,7 +8,8 @@ export async function getStudentAttendance(
 ): Promise<AttendanceData> {
   try {
     const response = await fetch(
-      `${ATTENDANCE_API_URL}?month=${encodeURIComponent(month)}`
+      `${ATTENDANCE_API_URL}?month=${encodeURIComponent(month)}`,
+      { headers: getAuthHeaders() }
     );
     if (!response.ok) {
       throw new Error(`Failed to fetch attendance: ${response.statusText}`);

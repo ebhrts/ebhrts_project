@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { getAuthHeaders } from "../../services/authService";
 import "./fees.css";
 
 interface Payment {
@@ -29,7 +30,9 @@ export default function StudentFees() {
   const [terms, setTerms] = useState<Term[]>([]);
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/fees/student")
+    fetch("http://localhost:8080/api/fees/student", {
+      headers: getAuthHeaders(),
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;

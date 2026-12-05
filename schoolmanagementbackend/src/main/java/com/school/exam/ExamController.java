@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -118,6 +119,35 @@ public class ExamController {
 
         return ResponseEntity.ok(
                 examService.getMarksByStudent(studentId));
+    }
+
+    // GET STUDENTS AND MARKS FOR AN EXAM
+    @GetMapping("/{examId}/students")
+    public ResponseEntity<?> getStudentsForExam(@PathVariable Long examId) {
+        try {
+            return ResponseEntity.ok(examService.getStudentsForExam(examId));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+        }
+    }
+
+    // BATCH SAVE/UPDATE MARKS FOR AN EXAM
+    @PostMapping("/{examId}/marks/batch")
+    public ResponseEntity<?> saveMarksBatch(
+            @PathVariable Long examId,
+            @RequestBody List<BatchMarkRequest> requests) {
+        try {
+            return ResponseEntity.ok(examService.saveMarksBatch(examId, requests));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    // GET AUTHENTICATED STUDENT RESULTS
+    @GetMapping("/student")
+    public ResponseEntity<List<StudentExamResultViewDto>> getMyResults(Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(examService.getAuthenticatedStudentResults(username));
     }
 
     // GET ALL RESULTS

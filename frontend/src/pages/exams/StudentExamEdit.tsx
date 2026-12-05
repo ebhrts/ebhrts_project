@@ -1,9 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { Exam, ExamStatus } from "../../types/exam";
+import { getAuthHeaders } from "../../services/authService";
+import MarksEntry from "./MarksEntry";
 import "./exams.css";
+
+const API_URL = "http://localhost:8080/api/exams";
 
 const ExamAssignmentManagement: React.FC = () => {
   const [exams, setExams] = useState<Exam[]>([]);
+  const [activeView, setActiveView] = useState<"exams" | "marks">("exams");
+  const [selectedMarksExamId, setSelectedMarksExamId] = useState<number | undefined>(undefined);
 
   const [form, setForm] = useState({
     name: "",
@@ -19,6 +25,36 @@ const ExamAssignmentManagement: React.FC = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<"All" | ExamStatus>("All");
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const fetchExams = async () => {
+    try {
+      setLoading(true);
+      setError("");
+      const response = await fetch(API_URL, {
+        method: "GET",
+        headers: {
+          ...getAuthHeaders(),
+        },
+      });
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message || "Unable to load examinations");
+      }
+      const data: Exam[] = await response.json();
+      setExams(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load examinations");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchExams();
+  }, []);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -39,35 +75,49 @@ const ExamAssignmentManagement: React.FC = () => {
     setEditingId(null);
   };
 
-  const handleAddExam = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleAddExam = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setError("");
 
-    if (editingId !== null) {
-      setExams((previous) =>
-        previous.map((exam) =>
-          exam.id === editingId
-            ? {
-                ...exam,
-                ...form,
-                totalMarks: Number(form.totalMarks),
-                duration: Number(form.duration),
-              }
-            : exam
-        )
+    const existingExam = exams.find((exam) => exam.id === editingId);
+    const payload = {
+      name: form.name,
+      className: form.className,
+      section: form.section,
+      subject: form.subject,
+      examDate: form.examDate,
+      totalMarks: Number(form.totalMarks),
+      duration: Number(form.duration),
+      status: existingExam?.status ?? ("UPCOMING" as ExamStatus),
+    };
+
+    try {
+      setSaving(true);
+      const response = await fetch(
+        editingId !== null ? `${API_URL}/${editingId}` : API_URL,
+        {
+          method: editingId !== null ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...getAuthHeaders(),
+          },
+          body: JSON.stringify(payload),
+        }
       );
-    } else {
-      const newExam: Exam = {
-        id: Date.now(),
-        ...form,
-        totalMarks: Number(form.totalMarks),
-        duration: Number(form.duration),
-        status: "UPCOMING",
-      };
-      setExams((previous) => [...previous, newExam]);
-    }
 
-    resetForm();
-    setShowForm(false);
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message || "Unable to save examination");
+      }
+
+      await fetchExams();
+      resetForm();
+      setShowForm(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to save examination");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleEdit = (exam: Exam) => {
@@ -84,23 +134,71 @@ const ExamAssignmentManagement: React.FC = () => {
     setShowForm(true);
   };
 
-  const handleDelete = (id: number) => {
-    if (window.confirm("Are you sure you want to delete this exam?")) {
-      setExams((previous) => previous.filter((exam) => exam.id !== id));
+  const handleDelete = async (id: number) => {
+    if (!window.confirm("Are you sure you want to delete this exam?")) {
+      return;
     }
+
+    try {
+      setError("");
+      const response = await fetch(`${API_URL}/${id}`, {
+        method: "DELETE",
+        headers: {
+          ...getAuthHeaders(),
+        },
+      });
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message || "Unable to delete examination");
+      }
+      await fetchExams();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete examination");
+    }
+  };
+
+  const handleOpenMarks = (examId?: number) => {
+    setSelectedMarksExamId(examId);
+    setActiveView("marks");
   };
 
   const filteredExams = exams.filter((exam) => {
     const matchesSearch =
       exam.name.toLowerCase().includes(search.toLowerCase()) ||
       exam.subject.toLowerCase().includes(search.toLowerCase()) ||
-      exam.className.includes(search);
+      exam.className.toLowerCase().includes(search.toLowerCase());
 
     const matchesStatus =
       filterStatus === "All" || exam.status === filterStatus;
 
     return matchesSearch && matchesStatus;
   });
+
+  if (activeView === "marks") {
+    return (
+      <div>
+        <div className="exam-management-page" style={{ paddingBottom: 0 }}>
+          <div style={{ display: "flex", gap: "10px", marginBottom: "12px" }}>
+            <button
+              type="button"
+              className="exam-cancel-btn"
+              onClick={() => setActiveView("exams")}
+            >
+              Exam Schedule
+            </button>
+            <button
+              type="button"
+              className="exam-add-btn"
+              onClick={() => setActiveView("marks")}
+            >
+              Marks Entry
+            </button>
+          </div>
+        </div>
+        <MarksEntry initialExamId={selectedMarksExamId} />
+      </div>
+    );
+  }
 
   return (
     <div className="exam-management-page">
@@ -110,13 +208,33 @@ const ExamAssignmentManagement: React.FC = () => {
           <p>Create, schedule and manage examinations for your classes.</p>
         </div>
 
-        <button
-          className="exam-add-btn"
-          onClick={() => setShowForm(!showForm)}
-        >
-          {showForm ? "Close Form" : "+ Create New Exam"}
-        </button>
+        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <button
+            type="button"
+            className="exam-cancel-btn"
+            onClick={() => handleOpenMarks(undefined)}
+          >
+            Marks Entry
+          </button>
+          <button
+            className="exam-add-btn"
+            onClick={() => {
+              if (showForm) {
+                resetForm();
+              }
+              setShowForm(!showForm);
+            }}
+          >
+            {showForm ? "Close Form" : "+ Create New Exam"}
+          </button>
+        </div>
       </div>
+
+      {error && (
+        <p style={{ color: "#d14343", marginBottom: "16px", fontWeight: 500 }}>
+          {error}
+        </p>
+      )}
 
       <div className="exam-stats">
         <div className="exam-stat-card">
@@ -142,7 +260,7 @@ const ExamAssignmentManagement: React.FC = () => {
 
       {showForm && (
         <div className="exam-form-card">
-          <h2>Create Examination</h2>
+          <h2>{editingId !== null ? "Edit Examination" : "Create Examination"}</h2>
 
           <form onSubmit={handleAddExam}>
             <div className="exam-form-grid">
@@ -258,11 +376,22 @@ const ExamAssignmentManagement: React.FC = () => {
             </div>
 
             <div className="exam-form-actions">
-              <button type="button" className="exam-cancel-btn" onClick={() => setShowForm(false)}>
+              <button
+                type="button"
+                className="exam-cancel-btn"
+                onClick={() => {
+                  resetForm();
+                  setShowForm(false);
+                }}
+              >
                 Cancel
               </button>
-              <button type="submit" className="exam-save-btn">
-                Create Exam
+              <button type="submit" className="exam-save-btn" disabled={saving}>
+                {saving
+                  ? "Saving..."
+                  : editingId !== null
+                  ? "Update Exam"
+                  : "Create Exam"}
               </button>
             </div>
           </form>
@@ -312,7 +441,13 @@ const ExamAssignmentManagement: React.FC = () => {
             </thead>
 
             <tbody>
-              {filteredExams.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="exam-empty">
+                    Loading examinations...
+                  </td>
+                </tr>
+              ) : filteredExams.length > 0 ? (
                 filteredExams.map((exam) => (
                   <tr key={exam.id}>
                     <td>{exam.name}</td>
@@ -327,6 +462,14 @@ const ExamAssignmentManagement: React.FC = () => {
                       </span>
                     </td>
                     <td style={{ display: "flex", gap: "8px" }}>
+                      <button
+                        type="button"
+                        className="exam-save-btn"
+                        style={{ padding: "6px 12px", fontSize: "12px" }}
+                        onClick={() => handleOpenMarks(exam.id)}
+                      >
+                        Enter Marks
+                      </button>
                       <button
                         type="button"
                         className="exam-add-btn"
