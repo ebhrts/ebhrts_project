@@ -762,6 +762,127 @@
   gap: 16px;
 }
 
+.teacher-fees-search-block {
+  margin-bottom: 16px;
+}
+
+.teacher-fees-search-block .teacher-fees-search-row {
+  margin-bottom: 0;
+}
+
+.teacher-fees-inline-search-btn {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+.teacher-fees-alert {
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 16px;
+}
+
+.teacher-fees-alert.error {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.teacher-fees-student-card {
+  background: #f8fafc;
+  border: 1px solid #d8e1e8;
+  border-left: 4px solid #164766;
+  border-radius: 10px;
+  padding: 18px;
+  margin-bottom: 18px;
+}
+
+.teacher-fees-student-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.teacher-fees-student-card-header h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  color: #23445a;
+}
+
+.teacher-fees-student-card-header > div > span {
+  font-size: 12px;
+  color: #7e8b98;
+}
+
+.teacher-fees-year-badge {
+  background: #eff6fb;
+  color: #164766;
+  border: 1px solid #d5e1ea;
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.teacher-fees-student-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.teacher-fees-student-meta > div {
+  background: #fff;
+  border: 1px solid #e5ecf2;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.teacher-fees-student-meta span {
+  font-size: 11px;
+  color: #7e8b98;
+  font-weight: 600;
+}
+
+.teacher-fees-student-meta strong {
+  font-size: 14px;
+  color: #23445a;
+  word-break: break-word;
+}
+
+.teacher-fees-terms-breakdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.teacher-fees-term-chip {
+  background: #fff;
+  border: 1px solid #e5ecf2;
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.teacher-fees-term-chip span {
+  color: #64748b;
+}
+
+.teacher-fees-term-chip strong {
+  color: #164766;
+}
+
 .teacher-fees-field {
   display: flex;
   flex-direction: column;
@@ -844,20 +965,22 @@
   background: #c93636;
 }
 
-/* Search */
+/* Search - keep the input, Search Student and Clear controls aligned */
 
 .teacher-fees-search-row {
   display: flex;
+  align-items: center;
   gap: 12px;
   width: 100%;
   margin-bottom: 18px;
 }
 
 .teacher-fees-search-row input {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  width: 100%;
   height: 44px;
-  padding: 12px;
+  padding: 12px 14px;
   border: 1px solid #d8e1e8;
   border-radius: 8px;
   outline: none;
@@ -866,15 +989,52 @@
 
 .teacher-fees-search-row input:focus {
   border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.08);
+}
+
+/* Override the general button's top margin inside the search row. */
+.teacher-fees-search-row .teacher-fees-primary-btn,
+.teacher-fees-search-row .teacher-fees-inline-search-btn,
+.teacher-fees-search-row .teacher-fees-search-clear {
+  flex: 0 0 auto;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.teacher-fees-search-row .teacher-fees-primary-btn,
+.teacher-fees-search-row .teacher-fees-inline-search-btn {
+  border: none;
+  border-radius: 7px;
+  background: #164766;
+  color: #fff;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.teacher-fees-search-row .teacher-fees-primary-btn:hover,
+.teacher-fees-search-row .teacher-fees-inline-search-btn:hover {
+  background: #103750;
 }
 
 .teacher-fees-search-clear {
-  padding: 10px 18px;
   border: 1px solid #d5e1ea;
   background: #eff6fb;
   color: #284c65;
   border-radius: 7px;
   cursor: pointer;
+  font-size: 14px;
+}
+
+.teacher-fees-search-clear:hover {
+  background: #e2edf5;
 }
 
 /* Table */
@@ -971,6 +1131,11 @@
 @media (max-width: 900px) {
   .teacher-fees-filter-grid {
     grid-template-columns: 1fr;
+  }
+
+  .teacher-fees-student-meta,
+  .teacher-fees-terms-breakdown {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .teacher-fees-form {
