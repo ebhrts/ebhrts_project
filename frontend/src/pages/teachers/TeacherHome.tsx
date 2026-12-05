@@ -8,10 +8,12 @@ import {
   Mail,
   Phone,
   BadgeCheck,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 
 import type { Teacher } from "../../types/Teacher";
-import { getAuthHeaders } from "../../services/authService";
+import { getCurrentTeacher } from "../../services/teacher";
 import "./teachers.css";
 
 const emptyTeacher: Teacher = {
@@ -26,21 +28,59 @@ const emptyTeacher: Teacher = {
   password: "",
 };
 
+function getLoadErrorMessage(err: unknown): string {
+  return err instanceof Error
+    ? err.message
+    : "Cannot connect to backend server on port 8080.";
+}
+
 export default function TeacherHome() {
   const [teacher, setTeacher] = useState<Teacher>(emptyTeacher);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/teachers/me", {
-      headers: getAuthHeaders(),
-    })
-      .then((res) => (res.ok ? res.json() : null))
+    let cancelled = false;
+
+    getCurrentTeacher()
       .then((data) => {
-        if (data) setTeacher(data);
+        if (!cancelled) {
+          setTeacher(data);
+          setError("");
+        }
       })
-      .catch(() => {
-        // Backend not connected yet
+      .catch((err) => {
+        if (!cancelled) {
+          setTeacher(emptyTeacher);
+          setError(getLoadErrorMessage(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const handleRetry = () => {
+    setLoading(true);
+    setError("");
+    getCurrentTeacher()
+      .then((data) => {
+        setTeacher(data);
+      })
+      .catch((err) => {
+        setTeacher(emptyTeacher);
+        setError(getLoadErrorMessage(err));
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  };
 
   const today = new Date().toLocaleDateString("en-IN", {
     weekday: "long",
@@ -58,6 +98,8 @@ export default function TeacherHome() {
         ? "Good afternoon"
         : "Good evening";
 
+  const firstName = teacher.fullName ? teacher.fullName.trim().split(/\s+/)[0] : "";
+
   return (
     <div className="teacher-home">
       <header className="teacher-home-header">
@@ -67,11 +109,34 @@ export default function TeacherHome() {
         </div>
       </header>
 
+      {error && (
+        <div className="teacher-status-banner error" role="alert">
+          <div className="teacher-status-message">
+            <AlertCircle size={18} />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            className="teacher-retry-btn"
+            onClick={handleRetry}
+          >
+            <RefreshCw size={15} />
+            Retry
+          </button>
+        </div>
+      )}
+
+      {loading && (
+        <div className="teacher-status-banner loading" role="status">
+          <span>Loading your teacher profile...</span>
+        </div>
+      )}
+
       <section className="teacher-welcome">
         <div>
           <p className="teacher-home-date">{today}</p>
           <h1>
-            {greeting}{teacher.fullName ? `, ${teacher.fullName.split(" ")[0]}` : ""}!
+            {greeting}{firstName ? `, ${firstName}` : ""}!
           </h1>
           <p>Welcome back to your teacher dashboard.</p>
         </div>
@@ -88,7 +153,7 @@ export default function TeacherHome() {
           </div>
           <div>
             <span>Employee Code</span>
-            <h2>{teacher.employeeCode}</h2>
+            <h2>{teacher.employeeCode || "—"}</h2>
           </div>
         </div>
 
@@ -120,7 +185,7 @@ export default function TeacherHome() {
           </div>
 
           <div>
-            <h2>{teacher.fullName}</h2>
+            <h2>{teacher.fullName || (loading ? "Loading..." : "Teacher")}</h2>
             <p>Teacher Profile</p>
           </div>
         </div>
@@ -130,7 +195,7 @@ export default function TeacherHome() {
             <UserRound size={19} />
             <div>
               <span>Full Name</span>
-              <strong>{teacher.fullName}</strong>
+              <strong>{teacher.fullName || "—"}</strong>
             </div>
           </div>
 
@@ -138,7 +203,7 @@ export default function TeacherHome() {
             <BadgeCheck size={19} />
             <div>
               <span>Employee Code</span>
-              <strong>{teacher.employeeCode}</strong>
+              <strong>{teacher.employeeCode || "—"}</strong>
             </div>
           </div>
 
@@ -146,7 +211,7 @@ export default function TeacherHome() {
             <Mail size={19} />
             <div>
               <span>Email Address</span>
-              <strong>{teacher.email}</strong>
+              <strong>{teacher.email || "—"}</strong>
             </div>
           </div>
 
@@ -154,7 +219,7 @@ export default function TeacherHome() {
             <Phone size={19} />
             <div>
               <span>Phone Number</span>
-              <strong>{teacher.phone}</strong>
+              <strong>{teacher.phone || "—"}</strong>
             </div>
           </div>
 
@@ -162,7 +227,7 @@ export default function TeacherHome() {
             <GraduationCap size={19} />
             <div>
               <span>Qualification</span>
-              <strong>{teacher.qualification}</strong>
+              <strong>{teacher.qualification || "—"}</strong>
             </div>
           </div>
 

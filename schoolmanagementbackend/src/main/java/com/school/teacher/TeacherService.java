@@ -3,6 +3,7 @@ package com.school.teacher;
 import com.school.auth.User;
 import com.school.auth.UserRepository;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,26 +26,35 @@ public class TeacherService {
 
     @Transactional
     public Teacher createTeacher(Teacher teacher) {
-        if (teacherRepository.existsByEmployeeCode(teacher.getEmployeeCode())) {
+        String employeeCode = teacher.getEmployeeCode() != null ? teacher.getEmployeeCode().trim() : "";
+        String email = teacher.getEmail() != null ? teacher.getEmail().trim() : "";
+        teacher.setEmployeeCode(employeeCode);
+        teacher.setEmail(email);
+
+        if (teacherRepository.existsByEmployeeCodeIgnoreCase(employeeCode)) {
             throw new IllegalArgumentException("A teacher with this employee code already exists");
         }
-        if (teacherRepository.existsByEmail(teacher.getEmail())) {
+        if (teacherRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("A teacher with this email already exists");
         }
-        Teacher saved = teacherRepository.save(teacher);
 
         if (teacher.getPassword() != null && !teacher.getPassword().isBlank()) {
+            Optional<User> existingUser = userRepository.findByUsername(employeeCode);
+            if (existingUser.isPresent()) {
+                throw new IllegalArgumentException("A login account with this employee code already exists");
+            }
             User user = new User();
-            user.setUsername(teacher.getEmployeeCode());
+            user.setUsername(employeeCode);
             user.setFullName(teacher.getFullName());
-            user.setEmail(teacher.getEmail());
+            user.setEmail(email);
             user.setPhone(teacher.getPhone());
             user.setRole("TEACHER");
             user.setPasswordHash(passwordEncoder.encode(teacher.getPassword()));
-            userRepository.save(user);
+            User savedUser = userRepository.save(user);
+            teacher.setUserId(savedUser.getId());
         }
 
-        return saved;
+        return teacherRepository.save(teacher);
     }
 
     @Transactional(readOnly = true)
@@ -52,13 +62,42 @@ public class TeacherService {
         return teacherRepository.findAll();
     }
 
+    /**
+     * Resolves the currently logged-in teacher strictly from the authenticated username
+     * (matching employee_code, linked users.id, or email) without falling back to unrelated rows.
+     */
     @Transactional(readOnly = true)
     public Teacher getTeacherByEmployeeCode(String employeeCode) {
         if (employeeCode == null || employeeCode.isBlank()) {
-            return teacherRepository.findAll().stream().findFirst().orElse(null);
+            return null;
         }
-        return teacherRepository.findByEmployeeCode(employeeCode)
-                .orElseGet(() -> teacherRepository.findAll().stream().findFirst().orElse(null));
+        String trimmed = employeeCode.trim();
+
+        Optional<Teacher> byCode = teacherRepository.findByEmployeeCodeIgnoreCase(trimmed);
+        if (byCode.isPresent()) {
+            return byCode.get();
+        }
+
+        Optional<User> userOpt = userRepository.findByUsername(trimmed);
+        if (userOpt.isPresent()) {
+            User user = userOpt.get();
+            Optional<Teacher> byUserId = teacherRepository.findByUserId(user.getId());
+            if (byUserId.isPresent()) {
+                return byUserId.get();
+            }
+            if (user.getEmail() != null && !user.getEmail().isBlank()) {
+                Optional<Teacher> byUserEmail = teacherRepository.findByEmailIgnoreCase(user.getEmail().trim());
+                if (byUserEmail.isPresent()) {
+                    return byUserEmail.get();
+                }
+            }
+        }
+
+        if (trimmed.contains("@")) {
+            return teacherRepository.findByEmailIgnoreCase(trimmed).orElse(null);
+        }
+
+        return null;
     }
 
     @Transactional
@@ -70,6 +109,7 @@ public class TeacherService {
         existing.setEmail(updated.getEmail());
         existing.setPhone(updated.getPhone());
         existing.setQualification(updated.getQualification());
+        existing.setSubjects(updated.getSubjects());
         existing.setClassTeacherFor(updated.getClassTeacherFor());
         return teacherRepository.save(existing);
     }

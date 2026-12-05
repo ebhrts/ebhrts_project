@@ -44,21 +44,24 @@ function TeacherDirectory({
 
   const [search, setSearch] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("All");
-  const [teacherList, setTeacherList] = useState<Teacher[]>(teachers);
+  const [fetchedTeachers, setFetchedTeachers] = useState<Teacher[] | null>(null);
 
   useEffect(() => {
-    setTeacherList(teachers);
-  }, [teachers]);
-
-  useEffect(() => {
+    let cancelled = false;
     getTeachers()
       .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setTeacherList(data);
+        if (!cancelled && Array.isArray(data) && data.length > 0) {
+          setFetchedTeachers(data);
         }
       })
       .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const teacherList = fetchedTeachers ?? teachers;
 
   const filteredTeachers = useMemo(() => {
     return teacherList.filter((teacher) => {
@@ -87,6 +90,9 @@ function TeacherDirectory({
     );
 
     if (confirmed) {
+      setFetchedTeachers((prev) =>
+        prev ? prev.filter((item) => item.id !== teacher.id) : prev
+      );
       onDeleteTeacher(teacher.id);
     }
   };
@@ -114,7 +120,7 @@ function TeacherDirectory({
         </div>
         <div>
           <span>Total Teachers</span>
-          <h2>{teachers.length}</h2>
+          <h2>{teacherList.length}</h2>
         </div>
       </div>
 
@@ -143,7 +149,7 @@ function TeacherDirectory({
       </div>
 
       <div className="teacher-results">
-        Showing {filteredTeachers.length} of {teachers.length} teachers
+        Showing {filteredTeachers.length} of {teacherList.length} teachers
       </div>
 
       <div className="teacher-grid">

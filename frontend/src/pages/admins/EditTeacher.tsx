@@ -5,6 +5,7 @@ import { ArrowLeft, Save } from "lucide-react";
 
 import type { Teacher, TeacherFormData } from "../../types/Teacher";
 import { subjectCategories, schoolClasses } from "../../types/teacherData";
+import { updateTeacher } from "../../services/teacher";
 import "./admins.css";
 
 interface EditTeacherProps {
@@ -26,9 +27,9 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
           email: teacher.email,
           phone: teacher.phone,
           qualification: teacher.qualification,
-          subjects: [...teacher.subjects],
-          classTeacherFor: teacher.classTeacherFor,
-          password: teacher.password,
+          subjects: Array.isArray(teacher.subjects) ? [...teacher.subjects] : [],
+          classTeacherFor: teacher.classTeacherFor || "",
+          password: "",
         }
       : {
           employeeCode: "",
@@ -77,7 +78,7 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
     }));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
 
@@ -86,8 +87,13 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
       return;
     }
 
-    onUpdateTeacher(teacher.id, form);
-    navigate(`/admin/teachers/${teacher.id}`);
+    try {
+      await updateTeacher(teacher.id, form as unknown as Record<string, unknown>);
+      onUpdateTeacher(teacher.id, form);
+      navigate(`/admin/teachers/${teacher.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update teacher.");
+    }
   };
 
   return (
@@ -168,15 +174,15 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
           </div>
 
           <div className="form-group">
-            <label htmlFor="password">Password *</label>
+            <label htmlFor="password">New Password (optional)</label>
             <input
               id="password"
               type="password"
               name="password"
-              value={form.password}
+              value={form.password ?? ""}
               onChange={handleChange}
+              placeholder="Leave blank to keep existing"
               minLength={8}
-              required
             />
           </div>
         </div>

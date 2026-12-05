@@ -39,10 +39,17 @@ public class TeacherController {
         return ResponseEntity.ok(teacherService.updateTeacher(id, teacher));
     }
 
+    @GetMapping("/teachers")
+    public ResponseEntity<List<Teacher>> getTeachersList() {
+        return ResponseEntity.ok(teacherService.getAllTeachers());
+    }
+
     @GetMapping("/teachers/me")
     public ResponseEntity<Teacher> getCurrentTeacher(Authentication authentication) {
-        String username = authentication != null ? authentication.getName() : null;
-        Teacher teacher = teacherService.getTeacherByEmployeeCode(username);
+        if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        Teacher teacher = teacherService.getTeacherByEmployeeCode(authentication.getName());
         if (teacher == null) {
             return ResponseEntity.notFound().build();
         }
