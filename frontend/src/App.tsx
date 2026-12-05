@@ -155,6 +155,7 @@ export const App: React.FC = () => {
   const handleMarkNoticesSeen = useCallback(
     (role: NoticeViewerRole) => {
       if (notices.length === 0) return;
+      if (countUnreadNotices(notices, role) === 0) return;
       saveSeenNoticeIds(
         role,
         notices.map((n) => n.id)
@@ -162,6 +163,16 @@ export const App: React.FC = () => {
       setNoticeReadVersion((prev) => prev + 1);
     },
     [notices]
+  );
+
+  const handleMarkStudentNoticesSeen = useCallback(
+    () => handleMarkNoticesSeen('STUDENT'),
+    [handleMarkNoticesSeen]
+  );
+
+  const handleMarkTeacherNoticesSeen = useCallback(
+    () => handleMarkNoticesSeen('TEACHER'),
+    [handleMarkNoticesSeen]
   );
 
   // Recompute unread counts whenever notices or seen state changes
@@ -192,7 +203,7 @@ export const App: React.FC = () => {
                 element={
                   <NoticeBoard
                     notices={notices}
-                    onMarkSeen={() => handleMarkNoticesSeen('STUDENT')}
+                    onMarkSeen={handleMarkStudentNoticesSeen}
                   />
                 }
               />
@@ -219,7 +230,7 @@ export const App: React.FC = () => {
                 element={
                   <NoticeBoard
                     notices={notices}
-                    onMarkSeen={() => handleMarkNoticesSeen('TEACHER')}
+                    onMarkSeen={handleMarkTeacherNoticesSeen}
                   />
                 }
               />
