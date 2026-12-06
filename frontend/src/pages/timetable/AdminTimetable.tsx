@@ -63,6 +63,7 @@ export default function AdminTimetable() {
   const [formStartTime, setFormStartTime] = useState("09:00");
   const [formEndTime, setFormEndTime] = useState("09:45");
   const [formSubject, setFormSubject] = useState("");
+  const [formTeacherName, setFormTeacherName] = useState("");
 
   // Optional Teacher Schedule Inspector (Read-only)
   const [activeTab, setActiveTab] = useState<"manage" | "teachers">("manage");
@@ -193,8 +194,113 @@ export default function AdminTimetable() {
     );
   }, [formSubject, metadata, selectedClass]);
 
-  const assignedTeacherName = resolvedMapping?.assigned ? resolvedMapping.teacherName : "";
-  const assignedTeacherId = resolvedMapping?.assigned ? resolvedMapping.teacherId : null;
+  const matchingTeacherOptions = useMemo(() => {
+    if (!metadata || !formSubject || isFreePeriodSelected) return [];
+    const names =
+      resolvedMapping?.matchingTeachers && resolvedMapping.matchingTeachers.length > 0
+        ? resolvedMapping.matchingTeachers
+        : resolvedMapping?.assigned && resolvedMapping.teacherName
+          ? [resolvedMapping.teacherName]
+          : [];
+
+    const detailsByName = new Map(
+      (metadata.teacherDetails || []).map((t) => [t.fullName.trim().toLowerCase(), t])
+    );
+
+    return names.map((name, idx) => {
+      const detail = detailsByName.get(name.trim().toLowerCase());
+      if (detail) return detail;
+      return {
+        id: idx === 0 && resolvedMapping?.teacherId != null ? resolvedMapping.teacherId : -(idx + 1),
+        employeeCode: "",
+        fullName: name,
+        subjects: [],
+        classTeacherFor: "",
+      };
+    });
+  }, [isFreePeriodSelected, metadata, formSubject, resolvedMapping]);
+
+  const getTeacherBusyClass = useCallback(
+    (teacherId: number | null, teacherName: string): string => {
+      const startMins = parseMinutes(formStartTime);
+      const endMins = parseMinutes(formEndTime);
+      for (const clsTable of allTimetables) {
+        const dayRow = clsTable.days.find((d) => d.day.toLowerCase() === formDay.toLowerCase());
+        if (!dayRow) continue;
+        for (const slot of dayRow.periods) {
+          if (!slot.subject) continue;
+          if (editingSlotId !== null && slot.id === editingSlotId) continue;
+          const slotTimes = getPeriodDefaultTimes(slot.periodNumber, metadata);
+          const sStart = parseMinutes(slot.startTime || slotTimes.start);
+          const sEnd = parseMinutes(slot.endTime || slotTimes.end);
+          const overlaps =
+            !Number.isNaN(startMins) &&
+            !Number.isNaN(endMins) &&
+            startMins < sEnd &&
+            sStart < endMins;
+          const samePeriod = slot.periodNumber === formPeriod;
+          const matchesTeacher =
+            (teacherId != null && teacherId > 0 && slot.teacherId != null && slot.teacherId === teacherId) ||
+            (slot.effectiveTeacherName &&
+              slot.effectiveTeacherName.trim().toLowerCase() === teacherName.trim().toLowerCase());
+          if (matchesTeacher && (samePeriod || overlaps)) {
+            return clsTable.className;
+          }
+        }
+      }
+      return "";
+    },
+    [allTimetables, editingSlotId, formDay, formEndTime, formPeriod, formStartTime, getPeriodDefaultTimes, metadata]
+  );
+
+  const selectedTeacherOption = useMemo(() => {
+    if (isFreePeriodSelected || matchingTeacherOptions.length === 0) return null;
+    const explicitMatch = matchingTeacherOptions.find(
+      (t) => t.fullName.trim().toLowerCase() === formTeacherName.trim().toLowerCase()
+    );
+    if (explicitMatch) {
+      return explicitMatch;
+    }
+    return (
+      matchingTeacherOptions.find(
+        (t) => !getTeacherBusyClass(t.id, t.fullName)
+      ) || matchingTeacherOptions[0]
+    );
+  }, [formTeacherName, getTeacherBusyClass, isFreePeriodSelected, matchingTeacherOptions]);
+
+  const assignedTeacherName = isFreePeriodSelected
+    ? ""
+    : selectedTeacherOption?.fullName || (resolvedMapping?.assigned ? resolvedMapping.teacherName : "");
+  const assignedTeacherId = isFreePeriodSelected
+    ? null
+    : selectedTeacherOption && selectedTeacherOption.id > 0
+      ? selectedTeacherOption.id
+      : resolvedMapping?.assigned
+        ? resolvedMapping.teacherId
+        : null;
+
+  const formatTeacherOptionLabel = useCallback(
+    (teacher: (typeof matchingTeacherOptions)[number]) => {
+      const busyClass = getTeacherBusyClass(teacher.id, teacher.fullName);
+      let detail = "";
+      if (isLibrarySelected) {
+        detail = "Class Teacher";
+      } else if (formSubject === "Science") {
+        const scienceSubs = teacher.subjects.filter((s) =>
+          ["science", "general science", "physics", "chemistry", "biology"].includes(s.toLowerCase())
+        );
+        detail = scienceSubs.join(", ");
+      } else if (formSubject === "Social Studies") {
+        const socialSubs = teacher.subjects.filter((s) =>
+          ["social studies", "social", "history", "geography", "economics"].includes(s.toLowerCase())
+        );
+        detail = socialSubs.join(", ");
+      }
+      const base = detail ? `${teacher.fullName} (${detail})` : teacher.fullName;
+      return busyClass ? `${base} — Busy in ${busyClass}` : base;
+    },
+    [formSubject, getTeacherBusyClass, isLibrarySelected]
+  );
 
   // Client-side pre-validation before submission (Teacher, Class, and Time Overlap)
   const preSubmitValidationError = useMemo(() => {
@@ -288,6 +394,7 @@ export default function AdminTimetable() {
     setFormStartTime(period.startTime || defaults.start);
     setFormEndTime(period.endTime || defaults.end);
     setFormSubject(period.subject);
+    setFormTeacherName(period.teacherName || period.effectiveTeacherName || "");
     setError("");
     setStatusMsg(`Editing ${selectedClass} • ${period.dayOfWeek} Period ${period.periodNumber}.`);
   };
@@ -641,22 +748,30 @@ export default function AdminTimetable() {
                 <select
                   id="form-subject"
                   value={formSubject}
-                  onChange={(e) => setFormSubject(e.target.value)}
+                  onChange={(e) => {
+                    setFormSubject(e.target.value);
+                    setFormTeacherName("");
+                  }}
                   style={{ padding: "9px 10px", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#fff" }}
                 >
                   {classSubjects.map((subj) => {
                     const m =
                       metadata?.subjectMappingsByClass?.[selectedClass]?.[subj] ||
                       metadata?.subjectTeacherMap?.[subj];
+                    const matchCount = m?.matchingTeachers?.length ?? (m?.assigned ? 1 : 0);
                     const optionSuffix =
                       subj === "Free Period"
                         ? "(No Teacher)"
                         : subj === "Library"
                           ? m?.assigned
-                            ? `(${m.teacherName} - Class Teacher)`
+                            ? matchCount > 1
+                              ? `(${matchCount} Class Teachers)`
+                              : `(${m.teacherName} - Class Teacher)`
                             : "(No Class Teacher)"
                           : m?.assigned
-                            ? `(${m.teacherName})`
+                            ? matchCount > 1
+                              ? `(${matchCount} teachers)`
+                              : `(${m.teacherName})`
                             : "(No Teacher)";
                     return (
                       <option key={subj} value={subj}>
@@ -668,36 +783,67 @@ export default function AdminTimetable() {
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                <label htmlFor="form-teacher-readonly" style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>
-                  {isLibrarySelected ? "Class Teacher (Auto)" : "Assigned Teacher (Auto)"}
+                <label
+                  htmlFor={matchingTeacherOptions.length > 1 ? "form-teacher-select" : "form-teacher-readonly"}
+                  style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}
+                >
+                  {isLibrarySelected
+                    ? matchingTeacherOptions.length > 1
+                      ? "Class Teacher"
+                      : "Class Teacher (Auto)"
+                    : matchingTeacherOptions.length > 1
+                      ? "Assigned Teacher"
+                      : "Assigned Teacher (Auto)"}
                 </label>
-                <input
-                  id="form-teacher-readonly"
-                  type="text"
-                  readOnly
-                  value={
-                    isFreePeriodSelected
-                      ? "No Teacher (Free Period)"
-                      : assignedTeacherName
-                        ? isLibrarySelected
-                          ? `${assignedTeacherName} (Class Teacher)`
-                          : assignedTeacherName
-                        : isLibrarySelected
-                          ? `No Class Teacher for Class ${selectedClass}`
-                          : formSubject
-                            ? "No assigned teacher in database"
-                            : "Select a subject"
-                  }
-                  style={{
-                    padding: "9px 10px",
-                    border: isFreePeriodSelected || assignedTeacherName ? "1px solid #cbd5e1" : "1px solid #fda4af",
-                    borderRadius: "8px",
-                    background: isFreePeriodSelected || assignedTeacherName ? "#f1f5f9" : "#fff1f2",
-                    color: isFreePeriodSelected || assignedTeacherName ? "#0f172a" : "#be123c",
-                    fontWeight: 600,
-                    cursor: "not-allowed",
-                  }}
-                />
+                {!isFreePeriodSelected && matchingTeacherOptions.length > 1 ? (
+                  <select
+                    id="form-teacher-select"
+                    value={assignedTeacherName}
+                    onChange={(e) => setFormTeacherName(e.target.value)}
+                    style={{
+                      padding: "9px 10px",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "8px",
+                      background: "#ffffff",
+                      color: "#0f172a",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {matchingTeacherOptions.map((teacher) => (
+                      <option key={`${teacher.id}-${teacher.fullName}`} value={teacher.fullName}>
+                        {formatTeacherOptionLabel(teacher)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id="form-teacher-readonly"
+                    type="text"
+                    readOnly
+                    value={
+                      isFreePeriodSelected
+                        ? "No Teacher (Free Period)"
+                        : assignedTeacherName
+                          ? isLibrarySelected
+                            ? `${assignedTeacherName} (Class Teacher)`
+                            : assignedTeacherName
+                          : isLibrarySelected
+                            ? `No Class Teacher for Class ${selectedClass}`
+                            : formSubject
+                              ? "No assigned teacher in database"
+                              : "Select a subject"
+                    }
+                    style={{
+                      padding: "9px 10px",
+                      border: isFreePeriodSelected || assignedTeacherName ? "1px solid #cbd5e1" : "1px solid #fda4af",
+                      borderRadius: "8px",
+                      background: isFreePeriodSelected || assignedTeacherName ? "#f1f5f9" : "#fff1f2",
+                      color: isFreePeriodSelected || assignedTeacherName ? "#0f172a" : "#be123c",
+                      fontWeight: 600,
+                      cursor: "not-allowed",
+                    }}
+                  />
+                )}
               </div>
             </div>
 

@@ -498,4 +498,63 @@ class TimetableServiceTest {
         assertNotNull(cleared);
         assertEquals("", cleared.getDays().get(0).getPeriods().get(2).getSubject());
     }
+
+    @Test
+    void supportsMultipleTeachersPerSubjectAndScienceSocialSubSubjects() {
+        teachers.add(makeTeacher(8L, "TCH008", "Madhavi Rao", List.of("Chemistry"), null));
+        teachers.add(makeTeacher(9L, "TCH009", "Kiran Kumar", List.of("Biology"), null));
+        teachers.add(makeTeacher(10L, "TCH010", "Ravi Teja", List.of("Physics"), null));
+        teachers.add(makeTeacher(11L, "TCH011", "Naveen Kumar", List.of("Geography"), null));
+        teachers.add(makeTeacher(12L, "TCH012", "Deepika Rani", List.of("Economics"), null));
+        teachers.add(makeTeacher(13L, "TCH013", "Swathi Reddy", List.of("Mathematics"), null));
+
+        TimetableMetadataResponse meta = timetableService.getMetadata();
+        List<String> scienceTeachers = meta.getSubjectTeacherMap().get("Science").getMatchingTeachers();
+        assertTrue(scienceTeachers.containsAll(List.of("Kiran Rao", "Madhavi Rao", "Kiran Kumar", "Ravi Teja")));
+
+        List<String> socialTeachers = meta.getSubjectTeacherMap().get("Social Studies").getMatchingTeachers();
+        assertTrue(socialTeachers.containsAll(List.of("Suresh Babu", "Naveen Kumar", "Deepika Rani")));
+
+        // Two different Science teachers can teach Science in different classes at the same period
+        UpdatePeriodRequest class6Science = new UpdatePeriodRequest();
+        class6Science.setClassName("6th");
+        class6Science.setDayOfWeek("Tuesday");
+        class6Science.setPeriodNumber(1);
+        class6Science.setSubject("Science");
+        class6Science.setTeacherId(8L);
+        class6Science.setTeacherName("Madhavi Rao");
+        ClassTimetableResponse res6 = timetableService.createSlot(class6Science);
+        assertEquals("Madhavi Rao", res6.getDays().get(1).getPeriods().get(0).getEffectiveTeacherName());
+
+        UpdatePeriodRequest class7Science = new UpdatePeriodRequest();
+        class7Science.setClassName("7th");
+        class7Science.setDayOfWeek("Tuesday");
+        class7Science.setPeriodNumber(1);
+        class7Science.setSubject("Science");
+        class7Science.setTeacherId(10L);
+        class7Science.setTeacherName("Ravi Teja");
+        ClassTimetableResponse res7 = timetableService.createSlot(class7Science);
+        assertEquals("Ravi Teja", res7.getDays().get(1).getPeriods().get(0).getEffectiveTeacherName());
+
+        // Economics teacher works under Social Studies
+        UpdatePeriodRequest class8Social = new UpdatePeriodRequest();
+        class8Social.setClassName("8th");
+        class8Social.setDayOfWeek("Tuesday");
+        class8Social.setPeriodNumber(1);
+        class8Social.setSubject("Social Studies");
+        class8Social.setTeacherId(12L);
+        class8Social.setTeacherName("Deepika Rani");
+        ClassTimetableResponse res8 = timetableService.createSlot(class8Social);
+        assertEquals("Deepika Rani", res8.getDays().get(1).getPeriods().get(0).getEffectiveTeacherName());
+
+        // Rejects a teacher who does not teach the selected subject
+        UpdatePeriodRequest wrongSubjectTeacher = new UpdatePeriodRequest();
+        wrongSubjectTeacher.setClassName("9th");
+        wrongSubjectTeacher.setDayOfWeek("Tuesday");
+        wrongSubjectTeacher.setPeriodNumber(1);
+        wrongSubjectTeacher.setSubject("Science");
+        wrongSubjectTeacher.setTeacherId(13L);
+        wrongSubjectTeacher.setTeacherName("Swathi Reddy");
+        assertThrows(IllegalArgumentException.class, () -> timetableService.createSlot(wrongSubjectTeacher));
+    }
 }

@@ -335,11 +335,9 @@ public class TimetableService {
                         }
 
                         List<String> availableSubjects = regularSubjects.stream()
-                                .filter(subj -> {
-                                    Teacher assigned = findSingleTeacherForSubject(subj, dbTeachers).orElse(null);
-                                    return assigned != null
-                                            && !usedTeachersInPeriod.contains(assigned.getFullName().trim().toLowerCase());
-                                })
+                                .filter(subj -> findAvailableTeacherForSubject(
+                                        subj, dbTeachers, usedTeachersInPeriod, teacherLoad
+                                ).isPresent())
                                 .toList();
                         if (availableSubjects.isEmpty()) {
                             continue;
@@ -347,12 +345,16 @@ public class TimetableService {
 
                         String chosenSubject = availableSubjects.stream()
                                 .min(Comparator.comparingInt(subj -> {
-                                    Teacher t = findSingleTeacherForSubject(subj, dbTeachers).orElseThrow();
+                                    Teacher t = findAvailableTeacherForSubject(
+                                            subj, dbTeachers, usedTeachersInPeriod, teacherLoad
+                                    ).orElseThrow();
                                     return teacherLoad.getOrDefault(t.getFullName().trim(), 0);
                                 }))
                                 .orElse(availableSubjects.get(Math.floorMod(c + d + p, availableSubjects.size())));
 
-                        Teacher chosen = findSingleTeacherForSubject(chosenSubject, dbTeachers).orElseThrow();
+                        Teacher chosen = findAvailableTeacherForSubject(
+                                chosenSubject, dbTeachers, usedTeachersInPeriod, teacherLoad
+                        ).orElseThrow();
                         String chosenName = chosen.getFullName().trim();
                         usedTeachersInPeriod.add(chosenName.toLowerCase());
                         teacherLoad.merge(chosenName, 1, Integer::sum);
@@ -585,26 +587,30 @@ public class TimetableService {
                     throw new IllegalArgumentException("Free Period cannot have a teacher assigned.");
                 }
             } else if (LIBRARY_SUBJECT.equalsIgnoreCase(normalizedSubject)) {
-                Teacher classTeacher = findClassTeacherForClass(normalizedClass, activeTeachers)
-                        .orElseThrow(() -> new IllegalArgumentException(
-                                "No Class Teacher is assigned to Class " + normalizedClass
-                                        + " in the database. Please assign a Class Teacher in Teachers before scheduling Library."
-                        ));
+                List<Teacher> classTeachers = findClassTeachersForClass(normalizedClass, activeTeachers);
+                if (classTeachers.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "No Class Teacher is assigned to Class " + normalizedClass
+                                    + " in the database. Please assign a Class Teacher in Teachers before scheduling Library."
+                    );
+                }
+                Teacher classTeacher = resolveRequestedOrDefaultTeacher(normalizedSubject, classTeachers, request);
                 resolvedTeacherId = classTeacher.getId();
                 resolvedTeacherName = classTeacher.getFullName().trim();
 
-                validateRequestedTeacherMatches(normalizedSubject, classTeacher, request);
                 validateTeacherConflict(slotsForDay, classTeacher, normalizedDay, period, startTime, endTime, excludedSlotId);
             } else {
-                Teacher mappedTeacher = findSingleTeacherForSubject(normalizedSubject, activeTeachers)
-                        .orElseThrow(() -> new IllegalArgumentException(
-                                "No active teacher is assigned to subject '" + normalizedSubject
-                                        + "' in the database. Please assign a teacher to this subject first."
-                        ));
+                List<Teacher> matchingTeachers = findMatchingTeachersForSubject(normalizedSubject, activeTeachers);
+                if (matchingTeachers.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "No active teacher is assigned to subject '" + normalizedSubject
+                                    + "' in the database. Please assign a teacher to this subject first."
+                    );
+                }
+                Teacher mappedTeacher = resolveRequestedOrDefaultTeacher(normalizedSubject, matchingTeachers, request);
                 resolvedTeacherId = mappedTeacher.getId();
                 resolvedTeacherName = mappedTeacher.getFullName().trim();
 
-                validateRequestedTeacherMatches(normalizedSubject, mappedTeacher, request);
                 validateTeacherConflict(slotsForDay, mappedTeacher, normalizedDay, period, startTime, endTime, excludedSlotId);
             }
 
@@ -1101,27 +1107,39 @@ public class TimetableService {
         return matches.isEmpty() ? Optional.empty() : Optional.of(matches.get(0));
     }
 
+    private Optional<Teacher> findAvailableTeacherForSubject(
+            String subject,
+            List<Teacher> activeTeachers,
+            Set<String> usedTeachersInPeriod,
+            Map<String, Integer> teacherLoad) {
+        return findMatchingTeachersForSubject(subject, activeTeachers).stream()
+                .filter(t -> !usedTeachersInPeriod.contains(t.getFullName().trim().toLowerCase()))
+                .min(Comparator.comparingInt(t -> teacherLoad.getOrDefault(t.getFullName().trim(), 0)));
+    }
+
     private List<Teacher> findMatchingTeachersForSubject(String subject, List<Teacher> activeTeachers) {
         if (subject == null || subject.isBlank()) {
             return List.of();
         }
         String trimmed = subject.trim();
-        List<Teacher> exactMatches = activeTeachers.stream()
-                .filter(t -> t.getSubjects() != null && t.getSubjects().stream()
-                        .anyMatch(s -> s != null && s.trim().equalsIgnoreCase(trimmed)))
-                .toList();
-        if (!exactMatches.isEmpty()) {
-            return exactMatches;
+        Map<Long, Teacher> combined = new LinkedHashMap<>();
+        for (Teacher t : activeTeachers) {
+            if (t.getSubjects() != null && t.getSubjects().stream()
+                    .anyMatch(s -> s != null && s.trim().equalsIgnoreCase(trimmed))) {
+                combined.put(t.getId(), t);
+            }
         }
 
         List<String> aliases = getSubjectAliases(trimmed);
-        if (aliases.isEmpty()) {
-            return List.of();
+        if (!aliases.isEmpty()) {
+            for (Teacher t : activeTeachers) {
+                if (t.getSubjects() != null && t.getSubjects().stream()
+                        .anyMatch(s -> s != null && aliases.stream().anyMatch(alias -> alias.equalsIgnoreCase(s.trim())))) {
+                    combined.putIfAbsent(t.getId(), t);
+                }
+            }
         }
-        return activeTeachers.stream()
-                .filter(t -> t.getSubjects() != null && t.getSubjects().stream()
-                        .anyMatch(s -> s != null && aliases.stream().anyMatch(alias -> alias.equalsIgnoreCase(s.trim()))))
-                .toList();
+        return List.copyOf(combined.values());
     }
 
     private List<String> getSubjectAliases(String subject) {
@@ -1143,44 +1161,59 @@ public class TimetableService {
         return List.of();
     }
 
-    private Optional<Teacher> findClassTeacherForClass(String className, List<Teacher> activeTeachers) {
-        List<Teacher> exact = activeTeachers.stream()
-                .filter(t -> t.getClassTeacherFor() != null
-                        && t.getClassTeacherFor().trim().equalsIgnoreCase(className))
-                .toList();
-        if (!exact.isEmpty()) {
-            return Optional.of(exact.get(0));
+    private List<Teacher> findClassTeachersForClass(String className, List<Teacher> activeTeachers) {
+        Map<Long, Teacher> combined = new LinkedHashMap<>();
+        for (Teacher t : activeTeachers) {
+            if (t.getClassTeacherFor() != null && t.getClassTeacherFor().trim().equalsIgnoreCase(className)) {
+                combined.put(t.getId(), t);
+            }
         }
-
-        return activeTeachers.stream()
-                .filter(t -> t.getClassTeacherFor() != null && !t.getClassTeacherFor().isBlank())
-                .filter(t -> {
-                    Matcher matcher = TEACHER_ASSIGNED_CLASS_PATTERN.matcher(t.getClassTeacherFor().trim());
-                    return matcher.matches() && (matcher.group(1) + "th").equalsIgnoreCase(className);
-                })
-                .findFirst();
+        for (Teacher t : activeTeachers) {
+            if (t.getClassTeacherFor() != null && !t.getClassTeacherFor().isBlank()) {
+                Matcher matcher = TEACHER_ASSIGNED_CLASS_PATTERN.matcher(t.getClassTeacherFor().trim());
+                if (matcher.matches() && (matcher.group(1) + "th").equalsIgnoreCase(className)) {
+                    combined.putIfAbsent(t.getId(), t);
+                }
+            }
+        }
+        return List.copyOf(combined.values());
     }
 
-    private void validateRequestedTeacherMatches(
+    private Optional<Teacher> findClassTeacherForClass(String className, List<Teacher> activeTeachers) {
+        List<Teacher> matches = findClassTeachersForClass(className, activeTeachers);
+        return matches.isEmpty() ? Optional.empty() : Optional.of(matches.get(0));
+    }
+
+    private Teacher resolveRequestedOrDefaultTeacher(
             String normalizedSubject,
-            Teacher mappedTeacher,
+            List<Teacher> matchingTeachers,
             UpdatePeriodRequest request) {
-        String mappedTeacherName = mappedTeacher.getFullName().trim();
-        if (request.getTeacherId() != null
-                && mappedTeacher.getId() != null
-                && !request.getTeacherId().equals(mappedTeacher.getId())) {
-            throw new IllegalArgumentException(
-                    "Subject '" + normalizedSubject + "' is assigned to " + mappedTeacherName
-                            + ". Manual teacher selection is not permitted."
-            );
+        Long requestedId = request.getTeacherId();
+        String requestedName = request.getTeacherName() != null ? request.getTeacherName().trim() : "";
+
+        if (requestedId == null && requestedName.isBlank()) {
+            return matchingTeachers.get(0);
         }
-        if (request.getTeacherName() != null && !request.getTeacherName().isBlank()
-                && !request.getTeacherName().trim().equalsIgnoreCase(mappedTeacherName)) {
-            throw new IllegalArgumentException(
-                    "Subject '" + normalizedSubject + "' is assigned to " + mappedTeacherName
-                            + ", not " + request.getTeacherName().trim() + "."
-            );
+
+        for (Teacher candidate : matchingTeachers) {
+            boolean idMatches = requestedId != null && Objects.equals(candidate.getId(), requestedId);
+            boolean nameMatches = !requestedName.isBlank()
+                    && candidate.getFullName() != null
+                    && candidate.getFullName().trim().equalsIgnoreCase(requestedName);
+            if ((requestedId == null || idMatches) && (requestedName.isBlank() || nameMatches)) {
+                return candidate;
+            }
         }
+
+        String allowedNames = matchingTeachers.stream()
+                .map(t -> t.getFullName().trim())
+                .distinct()
+                .collect(Collectors.joining(", "));
+        String requestedLabel = !requestedName.isBlank() ? requestedName : String.valueOf(requestedId);
+        throw new IllegalArgumentException(
+                "Teacher '" + requestedLabel + "' is not assigned to '" + normalizedSubject
+                        + "'. Eligible teachers: " + allowedNames + "."
+        );
     }
 
     private SubjectTeacherMappingDto buildSubjectTeacherMappingForClass(
@@ -1191,17 +1224,11 @@ public class TimetableService {
             return new SubjectTeacherMappingDto(subject, null, "", false, List.of());
         }
         if (LIBRARY_SUBJECT.equalsIgnoreCase(subject)) {
-            List<Teacher> matches = activeTeachers.stream()
-                    .filter(t -> t.getClassTeacherFor() != null && !t.getClassTeacherFor().isBlank())
-                    .filter(t -> {
-                        Matcher matcher = TEACHER_ASSIGNED_CLASS_PATTERN.matcher(t.getClassTeacherFor().trim());
-                        return matcher.matches() && (matcher.group(1) + "th").equalsIgnoreCase(className);
-                    })
-                    .toList();
+            List<Teacher> matches = findClassTeachersForClass(className, activeTeachers);
             if (matches.isEmpty()) {
                 return new SubjectTeacherMappingDto(subject, null, "", false, List.of());
             }
-            Teacher primary = findClassTeacherForClass(className, activeTeachers).orElse(matches.get(0));
+            Teacher primary = matches.get(0);
             List<String> names = matches.stream().map(t -> t.getFullName().trim()).distinct().toList();
             return new SubjectTeacherMappingDto(subject, primary.getId(), primary.getFullName().trim(), true, names);
         }
