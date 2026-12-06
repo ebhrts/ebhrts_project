@@ -6,11 +6,15 @@ public class TimetablePeriodDto {
     private String className;
     private String dayOfWeek;
     private Integer periodNumber;
+    private String startTime;
+    private String endTime;
     private String timing;
     private String subject;
+    private Long teacherId;
     private String teacherName;
     private String substituteTeacherName;
     private String effectiveTeacherName;
+    private String academicYear;
 
     public TimetablePeriodDto() {
     }
@@ -25,15 +29,37 @@ public class TimetablePeriodDto {
             String teacherName,
             String substituteTeacherName,
             String effectiveTeacherName) {
+        this(id, className, dayOfWeek, periodNumber, "", "", timing, subject, null,
+                teacherName, substituteTeacherName, effectiveTeacherName, "");
+    }
+
+    public TimetablePeriodDto(
+            Long id,
+            String className,
+            String dayOfWeek,
+            Integer periodNumber,
+            String startTime,
+            String endTime,
+            String timing,
+            String subject,
+            Long teacherId,
+            String teacherName,
+            String substituteTeacherName,
+            String effectiveTeacherName,
+            String academicYear) {
         this.id = id;
         this.className = className;
         this.dayOfWeek = dayOfWeek;
         this.periodNumber = periodNumber;
+        this.startTime = startTime;
+        this.endTime = endTime;
         this.timing = timing;
         this.subject = subject;
+        this.teacherId = teacherId;
         this.teacherName = teacherName;
         this.substituteTeacherName = substituteTeacherName;
         this.effectiveTeacherName = effectiveTeacherName;
+        this.academicYear = academicYear;
     }
 
     public Long getId() {
@@ -106,5 +132,37 @@ public class TimetablePeriodDto {
 
     public void setEffectiveTeacherName(String effectiveTeacherName) {
         this.effectiveTeacherName = effectiveTeacherName;
+    }
+
+    public String getStartTime() {
+        return startTime;
+    }
+
+    public void setStartTime(String startTime) {
+        this.startTime = startTime;
+    }
+
+    public String getEndTime() {
+        return endTime;
+    }
+
+    public void setEndTime(String endTime) {
+        this.endTime = endTime;
+    }
+
+    public Long getTeacherId() {
+        return teacherId;
+    }
+
+    public void setTeacherId(Long teacherId) {
+        this.teacherId = teacherId;
+    }
+
+    public String getAcademicYear() {
+        return academicYear;
+    }
+
+    public void setAcademicYear(String academicYear) {
+        this.academicYear = academicYear;
     }
 }

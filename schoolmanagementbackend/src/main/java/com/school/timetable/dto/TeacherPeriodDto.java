@@ -4,6 +4,8 @@ public class TeacherPeriodDto {
 
     private String dayOfWeek;
     private Integer periodNumber;
+    private String startTime;
+    private String endTime;
     private String timing;
     private String className;
     private String subject;
@@ -19,8 +21,22 @@ public class TeacherPeriodDto {
             String className,
             String subject,
             boolean substitute) {
+        this(dayOfWeek, periodNumber, "", "", timing, className, subject, substitute);
+    }
+
+    public TeacherPeriodDto(
+            String dayOfWeek,
+            Integer periodNumber,
+            String startTime,
+            String endTime,
+            String timing,
+            String className,
+            String subject,
+            boolean substitute) {
         this.dayOfWeek = dayOfWeek;
         this.periodNumber = periodNumber;
+        this.startTime = startTime;
+        this.endTime = endTime;
         this.timing = timing;
         this.className = className;
         this.subject = subject;
@@ -73,5 +89,21 @@ public class TeacherPeriodDto {
 
     public void setSubstitute(boolean substitute) {
         this.substitute = substitute;
+    }
+
+    public String getStartTime() {
+        return startTime;
+    }
+
+    public void setStartTime(String startTime) {
+        this.startTime = startTime;
+    }
+
+    public String getEndTime() {
+        return endTime;
+    }
+
+    public void setEndTime(String endTime) {
+        this.endTime = endTime;
     }
 }

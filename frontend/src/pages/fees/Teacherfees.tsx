@@ -119,6 +119,7 @@ export default function TeacherFees() {
   const [annualFee, setAnnualFee] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [isEditMode, setIsEditMode] = useState(false);
   const [searchingStudent, setSearchingStudent] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [updatingFee, setUpdatingFee] = useState(false);
@@ -204,12 +205,9 @@ export default function TeacherFees() {
         pickBestMatchingStudent(records, trimmedIdentifier)
       );
       setSelectedStudent(mapped);
+      setIsEditMode(false);
       setAnnualFee(String(mapped.totalFee));
-      setAmountPaid(
-        String(
-          mapped.termPayments.reduce((sum, payment) => sum + payment, 0)
-        )
-      );
+      setAmountPaid("");
     } catch (error) {
       setSelectedStudent(null);
       setSearchError(
@@ -227,30 +225,60 @@ export default function TeacherFees() {
     setAnnualFee("");
     setAmountPaid("");
     setSelectedStudent(null);
+    setIsEditMode(false);
     setSearchError("");
   };
 
   const handleUpdateFee = async () => {
     const trimmedIdentifier = studentId.trim();
-    const fee = Number(annualFee);
+    const hasAnnualFee = annualFee.trim() !== "";
+    const fee = hasAnnualFee ? Number(annualFee) : undefined;
     const paid = Number(amountPaid);
 
-    if (!trimmedIdentifier || annualFee === "" || amountPaid === "") {
+    if (
+      !trimmedIdentifier ||
+      amountPaid.trim() === "" ||
+      (isEditMode && !hasAnnualFee)
+    ) {
       alert(
-        "Please enter Student ID / Admission ID / ID Card Number, Total Fee, and Amount Paid."
+        isEditMode
+          ? "Please enter Student ID / Admission ID / ID Card Number, Total Fee, and Total Amount Paid."
+          : "Please enter Student ID / Admission ID / ID Card Number and the Paid Fee amount to add."
       );
       return;
     }
 
     if (
-      fee < 0 ||
-      Number.isNaN(fee) ||
       paid < 0 ||
       Number.isNaN(paid) ||
-      paid > fee
+      (fee !== undefined && (fee < 0 || Number.isNaN(fee)))
     ) {
       alert("Please enter valid fee amounts.");
       return;
+    }
+
+    if (isEditMode) {
+      if (fee !== undefined && paid > fee) {
+        alert("Total amount paid cannot exceed the total annual fee.");
+        return;
+      }
+    } else if (selectedStudent != null) {
+      if (selectedStudent.feeId == null && fee === undefined) {
+        alert("Please enter Total Annual Fee for this student.");
+        return;
+      }
+      const existingPaid = selectedStudent.termPayments.reduce(
+        (sum, payment) => sum + payment,
+        0
+      );
+      const effectiveTotalFee =
+        fee !== undefined ? fee : selectedStudent.totalFee;
+      if (existingPaid + paid > effectiveTotalFee) {
+        alert(
+          `Added paid fee (${formatCurrency(paid)}) plus existing paid (${formatCurrency(existingPaid)}) cannot exceed Total Annual Fee (${formatCurrency(effectiveTotalFee)}).`
+        );
+        return;
+      }
     }
 
     setUpdatingFee(true);
@@ -275,11 +303,13 @@ export default function TeacherFees() {
                   : undefined,
               totalFee: fee,
               amountPaid: paid,
+              addToPaid: !isEditMode,
             }
           : {
               query: trimmedIdentifier,
               totalFee: fee,
               amountPaid: paid,
+              addToPaid: !isEditMode,
             };
 
       const updatedRecord = await updateTeacherStudentFee(updatePayload);
@@ -305,11 +335,39 @@ export default function TeacherFees() {
         );
       });
 
-      alert("Fee record updated successfully!");
+      void getTeacherStudentFees()
+        .then((freshData) => {
+          if (Array.isArray(freshData)) {
+            setStudents(freshData.map(mapRecordToStudent));
+          }
+        })
+        .catch(() => {
+          // Keep optimistic/response state if background refresh fails
+        });
+
+      const trimmedTableSearch = search.trim();
+      if (trimmedTableSearch) {
+        void getTeacherStudentFees({ query: trimmedTableSearch })
+          .then((freshTableData) => {
+            if (Array.isArray(freshTableData)) {
+              setTableSearchResults(freshTableData.map(mapRecordToStudent));
+            }
+          })
+          .catch(() => {
+            // Keep response state if background refresh fails
+          });
+      }
+
+      alert(
+        isEditMode
+          ? "Fee record updated successfully!"
+          : "Paid fee added successfully!"
+      );
 
       setStudentId("");
       setAnnualFee("");
       setAmountPaid("");
+      setIsEditMode(false);
     } catch (error) {
       const message =
         error instanceof Error
@@ -430,7 +488,33 @@ export default function TeacherFees() {
 
       {/* UPDATE STUDENT FEE */}
       <section className="teacher-fees-section">
-        <h2>Update Student Fee</h2>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+            flexWrap: "wrap",
+            marginBottom: "18px",
+          }}
+        >
+          <h2 style={{ marginBottom: 0 }}>Update Student Fee</h2>
+          {isEditMode && (
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span className="teacher-fees-year-badge">
+                Editing Total Paid (via Student Table)
+              </span>
+              <button
+                type="button"
+                className="teacher-fees-search-clear"
+                style={{ padding: "5px 12px", fontSize: "12px" }}
+                onClick={handleClearSearchForm}
+              >
+                Cancel Edit
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="teacher-fees-form teacher-fees-search-block">
           <div className="teacher-fees-field full">
@@ -444,6 +528,11 @@ export default function TeacherFees() {
                 onChange={(e) => {
                   setStudentId(e.target.value);
                   setSelectedStudent(null);
+                  if (isEditMode) {
+                    setIsEditMode(false);
+                    setAnnualFee("");
+                    setAmountPaid("");
+                  }
                   setSearchError("");
                 }}
                 onKeyDown={(e) => {
@@ -577,11 +666,17 @@ export default function TeacherFees() {
           </div>
 
           <div className="teacher-fees-field">
-            <label>Total Amount Paid (₹)</label>
+            <label>
+              {isEditMode ? "Total Amount Paid (₹)" : "Add Paid Fee (₹)"}
+            </label>
             <input
               type="number"
               min="0"
-              placeholder="Enter amount paid"
+              placeholder={
+                isEditMode
+                  ? "Enter total amount paid"
+                  : "Enter paid fee to add"
+              }
               value={amountPaid}
               onChange={(e) => setAmountPaid(e.target.value)}
             />
@@ -593,7 +688,11 @@ export default function TeacherFees() {
           onClick={() => void handleUpdateFee()}
           disabled={updatingFee}
         >
-          {updatingFee ? "Updating..." : "Update Fee Record"}
+          {updatingFee
+            ? "Updating..."
+            : isEditMode
+              ? "Save Edited Fee Record"
+              : "Update Fee Record"}
         </button>
       </section>
 
@@ -772,6 +871,7 @@ export default function TeacherFees() {
                       <button
                         className="teacher-fees-edit-btn"
                         onClick={() => {
+                          setIsEditMode(true);
                           setSelectedStudent(student);
                           setSearchError("");
                           setStudentId(

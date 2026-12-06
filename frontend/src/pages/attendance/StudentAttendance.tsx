@@ -31,22 +31,27 @@ export default function StudentAttendance({
   studentName,
   className,
 }: StudentAttendanceProps) {
-  const [resolvedStudentId, setResolvedStudentId] = useState<number | undefined>(
-    studentId
+  const hasPropStudent = Boolean(studentId && studentId > 0);
+  const [fetchedStudentId, setFetchedStudentId] = useState<number | undefined>(
+    undefined
   );
-  const [resolvedStudentName, setResolvedStudentName] = useState<string>(
-    studentName || ""
+  const [fetchedStudentName, setFetchedStudentName] = useState<string>("");
+  const [fetchedClassName, setFetchedClassName] = useState<string>("");
+  const [fetchedProfileLoading, setFetchedProfileLoading] = useState<boolean>(
+    !hasPropStudent
   );
-  const [resolvedClassName, setResolvedClassName] = useState<string>(
-    className || ""
-  );
-  const [profileLoading, setProfileLoading] = useState<boolean>(
-    !(studentId && studentId > 0)
-  );
+  const resolvedStudentId = hasPropStudent ? studentId : fetchedStudentId;
+  const resolvedStudentName = hasPropStudent ? (studentName || "") : fetchedStudentName;
+  const resolvedClassName = hasPropStudent ? (className || "") : fetchedClassName;
+  const profileLoading = hasPropStudent ? false : fetchedProfileLoading;
   const [currentMonth, setCurrentMonth] = useState(
     new Date(new Date().getFullYear(), new Date().getMonth(), 1)
   );
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [fetchedRecords, setFetchedRecords] = useState<AttendanceRecord[]>([]);
+  const records = useMemo(
+    () => (resolvedStudentId && resolvedStudentId > 0 ? fetchedRecords : []),
+    [resolvedStudentId, fetchedRecords]
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -55,97 +60,93 @@ export default function StudentAttendance({
   const month = currentMonth.getMonth();
 
   useEffect(() => {
-    if (studentId && studentId > 0) {
-      setResolvedStudentId(studentId);
-      setResolvedStudentName(studentName || "");
-      setResolvedClassName(className || "");
-      setProfileLoading(false);
+    if (hasPropStudent) {
       return;
     }
 
     let active = true;
-    setProfileLoading(true);
-    setError("");
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setFetchedProfileLoading(true);
+      setError("");
 
-    fetch("http://localhost:8080/api/students/me", {
-      headers: getAuthHeaders(),
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          const errBody = await res.json().catch(() => null);
-          throw new Error(
-            errBody?.message || `Failed to load student profile (${res.status})`
-          );
-        }
-        return res.json();
+      fetch("http://localhost:8080/api/students/me", {
+        headers: getAuthHeaders(),
       })
-      .then((data) => {
-        if (!active) return;
-        const id = Number(data?.id);
-        if (Number.isFinite(id) && id > 0) {
-          setResolvedStudentId(id);
-          const fullName = `${data?.firstName ?? ""} ${data?.lastName ?? ""}`.trim();
-          setResolvedStudentName(fullName);
-          setResolvedClassName(data?.studentClass || "");
-        } else {
-          setResolvedStudentId(undefined);
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setResolvedStudentId(undefined);
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load student profile."
-          );
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setProfileLoading(false);
-        }
-      });
+        .then(async (res) => {
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => null);
+            throw new Error(
+              errBody?.message || `Failed to load student profile (${res.status})`
+            );
+          }
+          return res.json();
+        })
+        .then((data) => {
+          if (!active) return;
+          const id = Number(data?.id);
+          if (Number.isFinite(id) && id > 0) {
+            setFetchedStudentId(id);
+            const fullName = `${data?.firstName ?? ""} ${data?.lastName ?? ""}`.trim();
+            setFetchedStudentName(fullName);
+            setFetchedClassName(data?.studentClass || "");
+          } else {
+            setFetchedStudentId(undefined);
+          }
+        })
+        .catch((err: unknown) => {
+          if (active) {
+            setFetchedStudentId(undefined);
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Unable to load student profile."
+            );
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setFetchedProfileLoading(false);
+          }
+        });
+    });
 
     return () => {
       active = false;
     };
-  }, [studentId, studentName, className]);
+  }, [hasPropStudent]);
 
   useEffect(() => {
-    if (profileLoading) {
-      return;
-    }
-
-    if (!resolvedStudentId || resolvedStudentId <= 0) {
-      setRecords([]);
-      setLoading(false);
+    if (profileLoading || !resolvedStudentId || resolvedStudentId <= 0) {
       return;
     }
 
     let active = true;
-    setLoading(true);
-    setError("");
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setLoading(true);
+      setError("");
 
-    getStudentAttendanceHistory(resolvedStudentId)
-      .then((data) => {
-        if (active) {
-          setRecords(data);
-          setSelectedDate(null);
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load attendance."
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      getStudentAttendanceHistory(resolvedStudentId)
+        .then((data) => {
+          if (active) {
+            setFetchedRecords(data);
+            setSelectedDate(null);
+          }
+        })
+        .catch((err: unknown) => {
+          if (active) {
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Unable to load attendance."
+            );
+          }
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    });
 
     return () => {
       active = false;

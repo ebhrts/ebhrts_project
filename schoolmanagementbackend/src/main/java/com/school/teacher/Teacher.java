@@ -35,10 +35,16 @@ public class Teacher {
     private String qualification;
 
     @Convert(converter = StringListConverter.class)
-    @Column(name = "subjects")
+    @Column(name = "subjects", columnDefinition = "TEXT")
     private List<String> subjects = new ArrayList<>();
 
     private String classTeacherFor;
+
+    @Column(name = "user_id")
+    private Long userId;
+
+    @Column(nullable = false)
+    private Boolean active = true;
 
     @Transient
     private String password;
@@ -95,11 +101,11 @@ public class Teacher {
     }
 
     public List<String> getSubjects() {
-        return subjects;
+        return subjects == null ? new ArrayList<>() : subjects;
     }
 
     public void setSubjects(List<String> subjects) {
-        this.subjects = subjects;
+        this.subjects = subjects == null ? new ArrayList<>() : new ArrayList<>(subjects);
     }
 
     public String getClassTeacherFor() {
@@ -108,6 +114,22 @@ public class Teacher {
 
     public void setClassTeacherFor(String classTeacherFor) {
         this.classTeacherFor = classTeacherFor;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(Long userId) {
+        this.userId = userId;
+    }
+
+    public Boolean getActive() {
+        return active;
+    }
+
+    public void setActive(Boolean active) {
+        this.active = active;
     }
 
     public String getPassword() {

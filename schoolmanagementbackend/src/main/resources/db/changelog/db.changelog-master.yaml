@@ -6,4 +6,11 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/004-add-password-to-admissions.sql
   - include:
-      file: db/changelog/changes/005-add-status-to-admissions.sql
+      file: db/changelog/changes/005-align-admission-student-schema.sql
+  - include:
+      file: db/changelog/changes/006-add-active-to-teachers.sql
+
+  - include:
+      file: db/changelog/changes/007-clear-default-timetable-slots.sql
+  - include:
+      file: db/changelog/changes/008-enhance-timetable-slots.sql

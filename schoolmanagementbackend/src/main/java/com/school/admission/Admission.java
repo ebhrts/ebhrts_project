@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 
@@ -45,10 +46,20 @@ public class Admission {
     @Column(nullable = false, length = 500)
     private String address;
 
+    @Column(name = "\"class\"", length = 50)
+    private String studentClass;
+
     @Column(nullable = false)
     private String status = "Pending";
 
     public Admission() {
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.status == null || this.status.isBlank()) {
+            this.status = "Pending";
+        }
     }
 
     public Long getId() {
@@ -145,5 +156,13 @@ public class Admission {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getStudentClass() {
+        return studentClass;
+    }
+
+    public void setStudentClass(String studentClass) {
+        this.studentClass = studentClass;
     }
 }

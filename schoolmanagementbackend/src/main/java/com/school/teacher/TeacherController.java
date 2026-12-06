@@ -62,17 +62,6 @@ public class TeacherController {
         ));
     }
 
-    @GetMapping("/teachers")
-    public ResponseEntity<List<Teacher>> getTeachersList() {
-        return ResponseEntity.ok(teacherService.getAllTeachers());
-    }
-
-    @DeleteMapping("/admin/teachers/{id}")
-    public ResponseEntity<Void> deleteTeacher(@PathVariable Long id) {
-        teacherService.deleteTeacher(id);
-        return ResponseEntity.noContent().build();
-    }
-
     @GetMapping("/teachers/me")
     public ResponseEntity<Teacher> getCurrentTeacher(Authentication authentication) {
         if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()) {

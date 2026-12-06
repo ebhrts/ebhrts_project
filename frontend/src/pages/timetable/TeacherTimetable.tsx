@@ -1,261 +1,110 @@
-import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
-import { getCurrentTeacher } from "../../services/teacher";
+import { useEffect, useMemo, useState } from "react";
 import {
-  allocateTeacherForAbsent,
-  deleteTimetablePeriod,
-  getTeacherSchedule,
-  getTimetableMetadata,
-  updateTimetablePeriod,
+  getMyTeacherTimetable,
+  type TeacherPeriod,
   type TeacherScheduleResponse,
-  type TimetableMetadataResponse,
 } from "../../services/timetableApi";
 import "./timetable.css";
 
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+const DEFAULT_PERIOD_TIMES: Record<number, { start: string; end: string }> = {
+  1: { start: "09:00", end: "09:45" },
+  2: { start: "09:45", end: "10:30" },
+  3: { start: "10:30", end: "11:15" },
+  4: { start: "11:30", end: "12:15" },
+  5: { start: "12:15", end: "13:00" },
+  6: { start: "13:45", end: "14:30" },
+  7: { start: "14:30", end: "15:15" },
+};
+
+function formatTime12(hhmm: string | undefined): string {
+  if (!hhmm || !hhmm.includes(":")) return hhmm || "—";
+  const [hStr, mStr] = hhmm.split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+  const suffix = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${suffix}`;
+}
+
 export default function TeacherTimetable() {
-  const location = useLocation();
-
-  const role = (localStorage.getItem("userRole") || "student").toLowerCase();
-  const isTeacherRoute = location.pathname.startsWith("/teacher");
-  const isAdmin = role === "admin" && !isTeacherRoute;
-  const isTeacher = role === "teacher" || isTeacherRoute;
-
-  const [metadata, setMetadata] = useState<TimetableMetadataResponse | null>(null);
-  const [selectedTeacher, setSelectedTeacher] = useState("");
-  const [loginTeacher, setLoginTeacher] = useState("");
-
-  // Admin: Edit selected teacher's timetable
-  const [editClass, setEditClass] = useState("");
-  const [editDay, setEditDay] = useState("");
-  const [editPeriod, setEditPeriod] = useState("1");
-  const [editSubject, setEditSubject] = useState("");
-
-  // Admin: Replace absent teacher with same subject
-  const [absentTeacher, setAbsentTeacher] = useState("");
-  const [replacementTeacher, setReplacementTeacher] = useState("");
-
   const [schedule, setSchedule] = useState<TeacherScheduleResponse | null>(null);
-
-  const [loading, setLoading] = useState(isAdmin || isTeacher);
-  const [saving, setSaving] = useState(false);
+  const [viewMode, setViewMode] = useState<"weekly" | "daily">("weekly");
+  const [selectedDay, setSelectedDay] = useState("Monday");
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [statusMsg, setStatusMsg] = useState("");
-  const [refresh, setRefresh] = useState(0);
-
-  const teacher = isAdmin ? selectedTeacher : loginTeacher;
 
   useEffect(() => {
-    if (!isAdmin && !isTeacher) {
-      return;
-    }
-
     let active = true;
 
-    async function init() {
-      try {
-        const meta = await getTimetableMetadata();
-        if (!active) return;
-        setMetadata(meta);
-
-        const defaultClass = meta.classes[0] || "";
-        const defaultDay = meta.days[0] || "";
-        const defaultTeacher = meta.teachers[0] || "";
-        const scheduledList =
-          meta.scheduledTeachers && meta.scheduledTeachers.length > 0
-            ? meta.scheduledTeachers
-            : meta.teachers;
-        const defaultLeftTeacher = scheduledList[0] || "";
-        const defaultSubject = (defaultClass && meta.subjectsByClass[defaultClass]?.[0]) || "";
-
-        setEditClass((prev) => prev || defaultClass);
-        setEditDay((prev) => prev || defaultDay);
-        setEditSubject((prev) => prev || defaultSubject);
-
-        if (isAdmin) {
-          setSelectedTeacher((prev) =>
-            prev && scheduledList.includes(prev) ? prev : defaultTeacher || defaultLeftTeacher
-          );
-          setAbsentTeacher((prev) =>
-            prev && scheduledList.includes(prev) ? prev : defaultLeftTeacher
-          );
-          if (!defaultTeacher && !defaultLeftTeacher) {
-            setLoading(false);
-          }
-        } else {
-          const currentTeacher = await getCurrentTeacher().catch(() => null);
+    const loadSchedule = () => {
+      getMyTeacherTimetable()
+        .then((data) => {
           if (!active) return;
-          const resolvedName =
-            currentTeacher && typeof currentTeacher.fullName === "string" && currentTeacher.fullName.trim()
-              ? currentTeacher.fullName.trim()
-              : defaultTeacher;
-          setLoginTeacher(resolvedName);
-          if (!resolvedName) {
-            setLoading(false);
-          }
-        }
-      } catch (err) {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : "Failed to load timetable metadata from backend.");
-        setLoading(false);
-      }
-    }
-
-    init();
-    return () => {
-      active = false;
+          setSchedule(data);
+          setError("");
+        })
+        .catch((err) => {
+          if (!active) return;
+          setSchedule(null);
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load your personal timetable from the server."
+          );
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
     };
-  }, [isAdmin, isTeacher, refresh]);
 
-  useEffect(() => {
-    if (!teacher) return;
-    let active = true;
-
-    getTeacherSchedule(teacher)
-      .then((data) => {
-        if (!active) return;
-        setSchedule(data);
-        setError("");
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : "Failed to load teacher timetable from backend.");
-        setSchedule(null);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    loadSchedule();
+    const handleFocus = () => loadSchedule();
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("timetable-updated", handleFocus);
 
     return () => {
       active = false;
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("timetable-updated", handleFocus);
     };
-  }, [teacher, refresh]);
-
-  useEffect(() => {
-    const handleSync = () => setRefresh((v) => v + 1);
-    window.addEventListener("timetable-updated", handleSync);
-    return () => window.removeEventListener("timetable-updated", handleSync);
   }, []);
 
-  async function handleSaveTeacherPeriod() {
-    if (!teacher || !editClass || !editDay || !editSubject || saving) return;
-    setSaving(true);
-    setError("");
-    setStatusMsg("");
-    try {
-      await updateTimetablePeriod({
-        className: editClass,
-        dayOfWeek: editDay,
-        periodNumber: Number(editPeriod),
-        subject: editSubject,
-        teacherName: teacher,
-      });
-      setStatusMsg(`Assigned ${teacher} to ${editClass} (${editSubject}) on ${editDay} Period ${editPeriod}.`);
-      setRefresh((v) => v + 1);
-      window.dispatchEvent(new Event("timetable-updated"));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to update teacher period.";
-      setError(message);
-      alert(message);
-    } finally {
-      setSaving(false);
-    }
-  }
+  const timings = schedule?.timings || [
+    "9:00 - 9:45",
+    "9:45 - 10:30",
+    "10:30 - 11:15",
+    "11:30 - 12:15",
+    "12:15 - 1:00",
+    "1:45 - 2:30",
+    "2:30 - 3:15",
+  ];
 
-  async function handleRemoveTeacherPeriod() {
-    if (!editClass || !editDay || saving) return;
-    setSaving(true);
-    setError("");
-    setStatusMsg("");
-    try {
-      await deleteTimetablePeriod(editClass, editDay, Number(editPeriod));
-      setStatusMsg(`Removed ${editClass} period on ${editDay} Period ${editPeriod}.`);
-      setRefresh((v) => v + 1);
-      window.dispatchEvent(new Event("timetable-updated"));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to remove period.";
-      setError(message);
-      alert(message);
-    } finally {
-      setSaving(false);
-    }
-  }
+  const periods = useMemo(() => schedule?.periods || [], [schedule]);
 
-  async function handleReplaceTeacher() {
-    if (!absentTeacher || !replacementTeacher || saving) {
-      alert("Please select both the absent teacher and the replacement teacher.");
-      return;
-    }
+  const dailyPeriods = useMemo(
+    () =>
+      periods.filter(
+        (item) => item.dayOfWeek.toLowerCase() === selectedDay.toLowerCase()
+      ),
+    [periods, selectedDay]
+  );
 
-    setSaving(true);
-    setError("");
-    setStatusMsg("");
-    try {
-      const result = await allocateTeacherForAbsent({
-        absentTeacherName: absentTeacher,
-        replacementTeacherName: replacementTeacher,
-        dayOfWeek: "ALL",
-        permanent: true,
-      });
-      setStatusMsg(
-        `Replaced ${absentTeacher} with ${replacementTeacher} across ${result.coveredPeriods} period(s) keeping the same subject(s).`
-      );
-      setSelectedTeacher(replacementTeacher);
-      setAbsentTeacher(replacementTeacher);
-      setReplacementTeacher("");
-      setRefresh((v) => v + 1);
-      window.dispatchEvent(new Event("timetable-updated"));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to replace absent teacher.";
-      setError(message);
-      alert(message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (!isAdmin && !isTeacher) {
-    return (
-      <div className="timetable-container">
-        <h2>Access Denied</h2>
-      </div>
-    );
-  }
-
-  const classes = metadata?.classes || [];
-  const days = metadata?.days || [];
-  const timings = schedule?.timings || metadata?.timings || [];
-  const teacherNames = metadata?.teachers || [];
-  const scheduledTeacherNames =
-    metadata?.scheduledTeachers && metadata.scheduledTeachers.length > 0
-      ? metadata.scheduledTeachers
-      : teacherNames;
-  const editClassSubjects = (editClass && metadata?.subjectsByClass[editClass]) || [];
+  const getSlotTimes = (item: TeacherPeriod) => {
+    const fallback = DEFAULT_PERIOD_TIMES[item.periodNumber];
+    const start = item.startTime ? formatTime12(item.startTime) : fallback ? formatTime12(fallback.start) : "—";
+    const end = item.endTime ? formatTime12(item.endTime) : fallback ? formatTime12(fallback.end) : "—";
+    return { start, end };
+  };
 
   const getPeriods = (dayName: string, periodNum: number) =>
-    (schedule?.periods || []).filter(
-      (item) => item.dayOfWeek === dayName && item.periodNumber === periodNum
+    periods.filter(
+      (item) =>
+        item.dayOfWeek.toLowerCase() === dayName.toLowerCase() &&
+        item.periodNumber === periodNum
     );
-
-  const selectStyle = {
-    padding: "8px 12px",
-    border: "1px solid #cbd5e1",
-    borderRadius: "8px",
-    fontSize: "14px",
-    background: "#ffffff",
-  };
-
-  const labelStyle = {
-    fontSize: "13px",
-    fontWeight: 600,
-    color: "#334155",
-  };
-
-  const cardStyle = {
-    padding: "16px 18px",
-    background: "#f8fafc",
-    border: "1px solid #e2e8f0",
-    borderRadius: "10px",
-  };
 
   return (
     <div
@@ -283,38 +132,86 @@ export default function TeacherTimetable() {
       >
         <div>
           <h2 style={{ margin: "0 0 4px", fontSize: "22px", fontWeight: 700, color: "#0f172a" }}>
-            Teacher Timetable
+            {schedule?.teacherName
+              ? `${schedule.teacherName} – Weekly Timetable`
+              : "My Teaching Timetable"}
           </h2>
           <p style={{ margin: 0, fontSize: "14px", color: "#64748b" }}>
-            Weekly Teaching Schedule • Monday to Saturday | Academic Year{" "}
-            {schedule?.academicYear || metadata?.academicYear || "—"}
+            Personal Teaching Schedule • Monday to Saturday | Academic Year{" "}
+            {schedule?.academicYear || "—"}
           </p>
         </div>
 
-        {isAdmin && (
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <label style={labelStyle}>Select Teacher:</label>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          {viewMode === "daily" && (
             <select
-              value={selectedTeacher}
-              onChange={(e) => setSelectedTeacher(e.target.value)}
-              style={selectStyle}
+              aria-label="Select Day"
+              value={selectedDay}
+              onChange={(e) => setSelectedDay(e.target.value)}
+              style={{
+                padding: "8px 12px",
+                border: "1px solid #cbd5e1",
+                borderRadius: "8px",
+                background: "#ffffff",
+                fontSize: "13px",
+              }}
             >
-              {scheduledTeacherNames.length === 0 ? (
-                <option value="">No teachers in backend</option>
-              ) : (
-                scheduledTeacherNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))
-              )}
+              {DAYS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
             </select>
+          )}
+
+          <div
+            style={{
+              display: "inline-flex",
+              background: "#f1f5f9",
+              padding: "4px",
+              borderRadius: "8px",
+              gap: "4px",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode("weekly")}
+              style={{
+                padding: "7px 14px",
+                borderRadius: "6px",
+                border: "none",
+                background: viewMode === "weekly" ? "#312e81" : "transparent",
+                color: viewMode === "weekly" ? "#ffffff" : "#475569",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Weekly View
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("daily")}
+              style={{
+                padding: "7px 14px",
+                borderRadius: "6px",
+                border: "none",
+                background: viewMode === "daily" ? "#312e81" : "transparent",
+                color: viewMode === "daily" ? "#ffffff" : "#475569",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Daily View
+            </button>
           </div>
-        )}
+        </div>
       </div>
 
       {error && (
         <div
+          role="alert"
           style={{
             marginBottom: "16px",
             padding: "12px 16px",
@@ -330,41 +227,7 @@ export default function TeacherTimetable() {
         </div>
       )}
 
-      {statusMsg && (
-        <div
-          style={{
-            marginBottom: "16px",
-            padding: "12px 16px",
-            borderRadius: "8px",
-            background: "#f0fdf4",
-            border: "1px solid #bbf7d0",
-            color: "#15803d",
-            fontSize: "13px",
-            fontWeight: 600,
-          }}
-        >
-          {statusMsg}
-        </div>
-      )}
-
-      {!loading && teacherNames.length === 0 && !teacher && (
-        <div
-          style={{
-            marginBottom: "16px",
-            padding: "14px 16px",
-            borderRadius: "8px",
-            background: "#fffbeb",
-            border: "1px solid #fde68a",
-            color: "#92400e",
-            fontSize: "13px",
-            fontWeight: 600,
-          }}
-        >
-          No teachers found in backend. Add teachers in Admin → Teachers first.
-        </div>
-      )}
-
-      {/* Information */}
+      {/* Break Information */}
       <div
         style={{
           display: "flex",
@@ -380,17 +243,18 @@ export default function TeacherTimetable() {
         }}
       >
         <span>
-          <strong style={{ color: "#0f172a" }}>Teacher:</strong> {teacher || "—"}
+          <strong style={{ color: "#0f172a" }}>Teacher:</strong>{" "}
+          {schedule?.teacherName || "—"}
         </span>
         <span>•</span>
         <span>
           <strong style={{ color: "#0f172a" }}>Short Break:</strong>{" "}
-          {schedule?.shortBreak || metadata?.shortBreak || "—"}
+          {schedule?.shortBreak || "—"}
         </span>
         <span>•</span>
         <span>
           <strong style={{ color: "#0f172a" }}>Lunch Break:</strong>{" "}
-          {schedule?.lunchBreak || metadata?.lunchBreak || "—"}
+          {schedule?.lunchBreak || "—"}
         </span>
       </div>
 
@@ -403,36 +267,156 @@ export default function TeacherTimetable() {
           marginBottom: "20px",
         }}
       >
-        <div style={cardStyle}>
+        <div style={{ padding: "16px 18px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
           <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#4f46e5" }}>
             {schedule?.workingDays ?? 0} Days
           </h3>
           <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>Working Days</p>
         </div>
 
-        <div style={cardStyle}>
+        <div style={{ padding: "16px 18px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
           <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#4f46e5" }}>
             {schedule?.totalPeriods ?? 0}
           </h3>
-          <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>Scheduled Periods</p>
+          <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>Assigned Periods</p>
         </div>
 
-        <div style={cardStyle}>
+        <div style={{ padding: "16px 18px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
           <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#4f46e5" }}>
             {schedule?.assignedClassCount ?? 0} Classes
           </h3>
-          <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>Assigned Classes</p>
+          <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>Classes Handled</p>
         </div>
       </div>
 
-      {/* Weekly Schedule */}
-      <h3 style={{ margin: "0 0 12px", fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>
-        Weekly Schedule
-      </h3>
-
       {loading ? (
         <div style={{ padding: "32px", textAlign: "center", color: "#64748b", fontSize: "14px" }}>
-          Loading teacher schedule from backend...
+          Loading your timetable...
+        </div>
+      ) : !error && periods.length === 0 ? (
+        <div
+          style={{
+            padding: "32px",
+            textAlign: "center",
+            background: "#f8fafc",
+            border: "1px solid #e2e8f0",
+            borderRadius: "10px",
+            color: "#64748b",
+            fontSize: "14px",
+          }}
+        >
+          No timetable has been assigned to you yet. Please check with the school administrator.
+        </div>
+      ) : viewMode === "weekly" ? (
+        <div style={{ overflowX: "auto" }}>
+          <table
+            style={{
+              width: "100%",
+              borderCollapse: "collapse",
+              border: "1px solid #e2e8f0",
+              fontSize: "13px",
+            }}
+          >
+            <thead>
+              <tr style={{ background: "#312e81", color: "#ffffff" }}>
+                <th style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "left" }}>
+                  Period / Time
+                </th>
+                {DAYS.map((d) => (
+                  <th
+                    key={d}
+                    style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "center" }}
+                  >
+                    {d}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {timings.map((time, periodIndex) => {
+                const periodNum = periodIndex + 1;
+                const defTimes = DEFAULT_PERIOD_TIMES[periodNum];
+                return (
+                  <tr key={periodNum}>
+                    <th
+                      style={{
+                        padding: "10px",
+                        background: "#eef2ff",
+                        color: "#312e81",
+                        border: "1px solid #e2e8f0",
+                        textAlign: "left",
+                        fontWeight: 600,
+                      }}
+                    >
+                      <div>Period {periodNum}</div>
+                      <div style={{ fontSize: "11px", fontWeight: 400 }}>
+                        {defTimes
+                          ? `${formatTime12(defTimes.start)} – ${formatTime12(defTimes.end)}`
+                          : time}
+                      </div>
+                    </th>
+
+                    {DAYS.map((dayName) => {
+                      const matching = getPeriods(dayName, periodNum);
+                      return (
+                        <td
+                          key={dayName}
+                          style={{
+                            padding: "10px",
+                            border: "1px solid #e2e8f0",
+                            textAlign: "center",
+                            background: "#ffffff",
+                          }}
+                        >
+                          {matching.length > 0 ? (
+                            matching.map((item) => {
+                              const times = getSlotTimes(item);
+                              return (
+                                <div
+                                  key={`${item.className}-${item.periodNumber}`}
+                                  style={{
+                                    background: "#eef2ff",
+                                    padding: "8px",
+                                    margin: "2px",
+                                    borderRadius: "6px",
+                                    color: "#312e81",
+                                  }}
+                                >
+                                  <div style={{ fontWeight: 700 }}>{item.subject}</div>
+                                  <div style={{ fontSize: "12px", marginTop: "2px" }}>
+                                    Class {item.className}
+                                  </div>
+                                  <div style={{ fontSize: "11px", color: "#475569", marginTop: "2px" }}>
+                                    {times.start} – {times.end}
+                                  </div>
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <span style={{ color: "#94a3b8", fontSize: "12px" }}>Free Period</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : dailyPeriods.length === 0 ? (
+        <div
+          style={{
+            padding: "28px",
+            textAlign: "center",
+            background: "#f8fafc",
+            border: "1px solid #e2e8f0",
+            borderRadius: "10px",
+            color: "#64748b",
+            fontSize: "14px",
+          }}
+        >
+          No classes scheduled for you on {selectedDay}.
         </div>
       ) : (
         <div style={{ overflowX: "auto" }}>
@@ -446,297 +430,51 @@ export default function TeacherTimetable() {
           >
             <thead>
               <tr style={{ background: "#312e81", color: "#ffffff" }}>
-                <th style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "left" }}>
-                  Period / Timing
-                </th>
-
-                {days.map((d) => (
-                  <th
-                    key={d}
-                    style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "center" }}
-                  >
-                    {d}
-                  </th>
-                ))}
+                <th style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "left" }}>Day</th>
+                <th style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "center" }}>Period</th>
+                <th style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "center" }}>Start Time</th>
+                <th style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "center" }}>End Time</th>
+                <th style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "center" }}>Class</th>
+                <th style={{ padding: "12px", border: "1px solid #3730a3", textAlign: "center" }}>Subject</th>
               </tr>
             </thead>
-
             <tbody>
-              {timings.map((time, periodIndex) => (
-                <tr key={periodIndex}>
-                  <th
-                    style={{
-                      padding: "10px",
-                      background: "#eef2ff",
-                      color: "#312e81",
-                      border: "1px solid #e2e8f0",
-                      textAlign: "left",
-                      fontWeight: 600,
-                    }}
-                  >
-                    <div>Period {periodIndex + 1}</div>
-                    <div style={{ fontSize: "11px", fontWeight: 400 }}>{time}</div>
-                  </th>
-
-                  {days.map((dayName) => {
-                    const periods = getPeriods(dayName, periodIndex + 1);
-
-                    return (
-                      <td
-                        key={dayName}
-                        style={{
-                          padding: "10px",
-                          border: "1px solid #e2e8f0",
-                          textAlign: "center",
-                          background: "#ffffff",
-                        }}
-                      >
-                        {periods.length ? (
-                          periods.map((item) => (
-                            <div
-                              key={`${item.className}-${item.periodNumber}`}
-                              style={{
-                                background: "#eef2ff",
-                                padding: "8px",
-                                margin: "3px",
-                                borderRadius: "6px",
-                                color: "#312e81",
-                              }}
-                            >
-                              <b>{item.subject}</b>
-                              <br />
-                              {item.className} Class
-                            </div>
-                          ))
-                        ) : (
-                          <span style={{ color: "#64748b" }}>Free Period</span>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
+              {dailyPeriods.map((item) => {
+                const times = getSlotTimes(item);
+                return (
+                  <tr key={`${item.dayOfWeek}-${item.periodNumber}-${item.className}`}>
+                    <th
+                      style={{
+                        padding: "10px 12px",
+                        background: "#eef2ff",
+                        color: "#312e81",
+                        border: "1px solid #e2e8f0",
+                        textAlign: "left",
+                      }}
+                    >
+                      {item.dayOfWeek}
+                    </th>
+                    <td style={{ padding: "10px 12px", border: "1px solid #e2e8f0", textAlign: "center" }}>
+                      Period {item.periodNumber}
+                    </td>
+                    <td style={{ padding: "10px 12px", border: "1px solid #e2e8f0", textAlign: "center" }}>
+                      {times.start}
+                    </td>
+                    <td style={{ padding: "10px 12px", border: "1px solid #e2e8f0", textAlign: "center" }}>
+                      {times.end}
+                    </td>
+                    <td style={{ padding: "10px 12px", border: "1px solid #e2e8f0", textAlign: "center", fontWeight: 700 }}>
+                      {item.className}
+                    </td>
+                    <td style={{ padding: "10px 12px", border: "1px solid #e2e8f0", textAlign: "center" }}>
+                      {item.subject}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-      )}
-
-      {/* Admin Controls */}
-      {isAdmin && metadata && (
-        <>
-          {/* 1. Edit Teacher Timetable */}
-          <div
-            style={{
-              marginTop: "24px",
-              padding: "20px",
-              background: "#f8fafc",
-              border: "1px solid #e2e8f0",
-              borderRadius: "10px",
-            }}
-          >
-            <h3 style={{ margin: "0 0 16px", fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>
-              Edit Teacher Timetable ({teacher || "Select a Teacher"})
-            </h3>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                gap: "14px",
-                marginBottom: "16px",
-              }}
-            >
-              <div>
-                <label style={labelStyle}>Class (6th–10th)</label>
-                <select
-                  value={editClass}
-                  onChange={(e) => {
-                    const nextCls = e.target.value;
-                    setEditClass(nextCls);
-                    const nextSubs = metadata.subjectsByClass[nextCls] || [];
-                    if (nextSubs.length > 0 && !nextSubs.includes(editSubject)) {
-                      setEditSubject(nextSubs[0]);
-                    }
-                  }}
-                  style={{ ...selectStyle, width: "100%", marginTop: "6px" }}
-                >
-                  {classes.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={labelStyle}>Day</label>
-                <select
-                  value={editDay}
-                  onChange={(e) => setEditDay(e.target.value)}
-                  style={{ ...selectStyle, width: "100%", marginTop: "6px" }}
-                >
-                  {days.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={labelStyle}>Period</label>
-                <select
-                  value={editPeriod}
-                  onChange={(e) => setEditPeriod(e.target.value)}
-                  style={{ ...selectStyle, width: "100%", marginTop: "6px" }}
-                >
-                  {timings.map((time, i) => (
-                    <option key={i} value={i + 1}>
-                      Period {i + 1} - {time}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={labelStyle}>Subject</label>
-                <select
-                  value={editSubject}
-                  onChange={(e) => setEditSubject(e.target.value)}
-                  style={{ ...selectStyle, width: "100%", marginTop: "6px" }}
-                >
-                  {editClassSubjects.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-              <button
-                type="button"
-                disabled={saving || !teacher}
-                onClick={handleSaveTeacherPeriod}
-                style={{
-                  padding: "9px 16px",
-                  borderRadius: "8px",
-                  border: "none",
-                  background: "#4f46e5",
-                  color: "#ffffff",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  cursor: saving || !teacher ? "not-allowed" : "pointer",
-                  opacity: saving || !teacher ? 0.6 : 1,
-                }}
-              >
-                Assign / Update Period
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleRemoveTeacherPeriod}
-                style={{
-                  padding: "9px 16px",
-                  borderRadius: "8px",
-                  border: "1px solid #fecdd3",
-                  background: "#fff1f2",
-                  color: "#e11d48",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  cursor: saving ? "not-allowed" : "pointer",
-                }}
-              >
-                Remove Period
-              </button>
-            </div>
-          </div>
-
-          {/* 2. Replace Left / Absent Teacher With Same Subject */}
-          <div
-            style={{
-              marginTop: "20px",
-              padding: "20px",
-              background: "#f8fafc",
-              border: "1px solid #e2e8f0",
-              borderRadius: "10px",
-            }}
-          >
-            <h3 style={{ margin: "0 0 6px", fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>
-              Replace Left / Absent Teacher (Same Subject)
-            </h3>
-            <p style={{ margin: "0 0 16px", fontSize: "13px", color: "#64748b" }}>
-              If a teacher permanently leaves school, select the left teacher and assign a new teacher added by Admin to take over all their periods with the same subject(s).
-            </p>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                gap: "14px",
-                marginBottom: "16px",
-              }}
-            >
-              <div>
-                <label style={labelStyle}>Left / Absent Teacher</label>
-                <select
-                  value={absentTeacher}
-                  onChange={(e) => {
-                    setAbsentTeacher(e.target.value);
-                    if (replacementTeacher === e.target.value) {
-                      setReplacementTeacher("");
-                    }
-                  }}
-                  style={{ ...selectStyle, width: "100%", marginTop: "6px" }}
-                >
-                  {scheduledTeacherNames.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={labelStyle}>New Replacement Teacher (Admin Added)</label>
-                <select
-                  value={replacementTeacher}
-                  onChange={(e) => setReplacementTeacher(e.target.value)}
-                  style={{ ...selectStyle, width: "100%", marginTop: "6px" }}
-                >
-                  <option value="">Select Replacement Teacher</option>
-                  {teacherNames
-                    .filter((name) => name !== absentTeacher)
-                    .map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={saving || !absentTeacher || !replacementTeacher}
-              onClick={handleReplaceTeacher}
-              style={{
-                padding: "9px 16px",
-                borderRadius: "8px",
-                border: "none",
-                background: "#0f766e",
-                color: "#ffffff",
-                fontSize: "13px",
-                fontWeight: 600,
-                cursor: saving || !absentTeacher || !replacementTeacher ? "not-allowed" : "pointer",
-                opacity: saving || !absentTeacher || !replacementTeacher ? 0.6 : 1,
-              }}
-            >
-              Replace Left Teacher (Same Subject)
-            </button>
-          </div>
-        </>
       )}
     </div>
   );

@@ -17,6 +17,13 @@ public interface TimetableRepository extends JpaRepository<TimetableSlot, Long> 
 
     List<TimetableSlot> findByDayOfWeekAndPeriodNumber(String dayOfWeek, Integer periodNumber);
 
+    List<TimetableSlot> findByDayOfWeek(String dayOfWeek);
+
+    List<TimetableSlot> findByClassNameAndDayOfWeekOrderByPeriodNumberAsc(
+            String className,
+            String dayOfWeek
+    );
+
     boolean existsByClassName(String className);
 
     void deleteByClassName(String className);

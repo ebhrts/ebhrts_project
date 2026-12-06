@@ -43,7 +43,15 @@ const ExamAssignmentManagement: React.FC = () => {
     };
 
     useEffect(() => {
-        fetchExams();
+        let active = true;
+        Promise.resolve().then(() => {
+            if (active) {
+                void fetchExams();
+            }
+        });
+        return () => {
+            active = false;
+        };
     }, []);
 
     // Handle form changes

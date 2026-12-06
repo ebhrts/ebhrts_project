@@ -41,7 +41,15 @@ const ExamAssignmentManagement: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchExams();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        void fetchExams();
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleChange = (
@@ -300,7 +308,6 @@ const ExamAssignmentManagement: React.FC = () => {
                   <option value="Social Studies">Social Studies</option>
                   <option value="Telugu">Telugu</option>
                   <option value="Hindi">Hindi</option>
-                  <option value="Computer Science">Computer Science</option>
                 </select>
               </div>
 

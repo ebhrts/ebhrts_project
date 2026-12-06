@@ -27,9 +27,16 @@ const MarksEntry: React.FC<MarksEntryProps> = ({ initialExamId }) => {
   const [successMessage, setSuccessMessage] = useState("");
 
   useEffect(() => {
-    if (initialExamId) {
-      setSelectedExamId(String(initialExamId));
-    }
+    if (!initialExamId) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        setSelectedExamId(String(initialExamId));
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [initialExamId]);
 
   useEffect(() => {
@@ -82,7 +89,15 @@ const MarksEntry: React.FC<MarksEntryProps> = ({ initialExamId }) => {
   };
 
   useEffect(() => {
-    loadStudentsForExam(selectedExamId);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        void loadStudentsForExam(selectedExamId);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [selectedExamId]);
 
   const selectedExam = exams.find(

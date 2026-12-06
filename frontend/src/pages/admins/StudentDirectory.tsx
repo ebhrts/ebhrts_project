@@ -25,6 +25,7 @@ export const StudentDirectory: React.FC = () => {
     password: "",
     phoneNumber: "",
     address: "",
+    studentClass: "",
   });
 
   useEffect(() => {
@@ -92,6 +93,7 @@ export const StudentDirectory: React.FC = () => {
               <tr>
                 <th>ID Card No.</th>
                 <th>Student Name</th>
+                <th>Class</th>
                 <th>Gender</th>
                 <th>Phone</th>
                 <th>Status</th>
@@ -101,7 +103,7 @@ export const StudentDirectory: React.FC = () => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="empty-table-state">
+                  <td colSpan={7} className="empty-table-state">
                     Loading student records...
                   </td>
                 </tr>
@@ -116,6 +118,7 @@ export const StudentDirectory: React.FC = () => {
                     <td>
                       {student.firstName} {student.lastName}
                     </td>
+                    <td>{student.studentClass || "—"}</td>
                     <td>{student.gender || "—"}</td>
                     <td>{student.phoneNumber || "—"}</td>
                     <td>
@@ -235,6 +238,7 @@ export const StudentDirectory: React.FC = () => {
                               password: (student as Student & { password?: string }).password || "",
                               phoneNumber: String(student.phoneNumber || ""),
                               address: student.address || "",
+                              studentClass: student.studentClass || "6th",
                             });
                           }}
                           style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "6px" }}
@@ -267,7 +271,7 @@ export const StudentDirectory: React.FC = () => {
                 })
               ) : (
                 <tr>
-                  <td colSpan={6} className="empty-table-state">
+                  <td colSpan={7} className="empty-table-state">
                     <GraduationCap
                       size={32}
                       style={{ margin: "0 auto 8px", color: "#94a3b8" }}
@@ -317,6 +321,7 @@ export const StudentDirectory: React.FC = () => {
               <div><strong>Mother Name:</strong> {viewStudent.motherName}</div>
               <div><strong>DOB:</strong> {viewStudent.dateOfBirth}</div>
               <div><strong>Gender:</strong> {viewStudent.gender}</div>
+              <div><strong>Class:</strong> {viewStudent.studentClass || "—"}</div>
               <div><strong>Phone:</strong> {viewStudent.phoneNumber}</div>
               <div><strong>Address:</strong> {viewStudent.address}</div>
             </div>
@@ -383,6 +388,14 @@ export const StudentDirectory: React.FC = () => {
               </div>
               <input className="form-input" placeholder="Phone Number" value={editForm.phoneNumber} onChange={(e) => setEditForm({ ...editForm, phoneNumber: e.target.value })} required />
               <input className="form-input" placeholder="Address" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} required />
+              <select className="form-input" value={editForm.studentClass} onChange={(e) => setEditForm({ ...editForm, studentClass: e.target.value })} required>
+                <option value="">Select Class</option>
+                <option value="6th">6th</option>
+                <option value="7th">7th</option>
+                <option value="8th">8th</option>
+                <option value="9th">9th</option>
+                <option value="10th">10th</option>
+              </select>
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "18px" }}>
               <button type="button" className="edit-action-btn" onClick={() => setEditStudent(null)}>Cancel</button>

@@ -16,6 +16,10 @@ public class TimetableMetadataResponse {
     private List<TeacherOptionDto> teacherDetails;
     private List<String> commonSubjects;
     private Map<String, List<String>> subjectsByClass;
+    private List<PeriodTimingDto> periodTimings;
+    private List<SubjectTeacherMappingDto> subjectMappings;
+    private Map<String, SubjectTeacherMappingDto> subjectTeacherMap;
+    private Map<String, Map<String, SubjectTeacherMappingDto>> subjectMappingsByClass;
 
     public TimetableMetadataResponse() {
     }
@@ -32,6 +36,47 @@ public class TimetableMetadataResponse {
             List<TeacherOptionDto> teacherDetails,
             List<String> commonSubjects,
             Map<String, List<String>> subjectsByClass) {
+        this(academicYear, shortBreak, lunchBreak, classes, days, timings, teachers,
+                scheduledTeachers, teacherDetails, commonSubjects, subjectsByClass,
+                List.of(), List.of(), Map.of(), Map.of());
+    }
+
+    public TimetableMetadataResponse(
+            String academicYear,
+            String shortBreak,
+            String lunchBreak,
+            List<String> classes,
+            List<String> days,
+            List<String> timings,
+            List<String> teachers,
+            List<String> scheduledTeachers,
+            List<TeacherOptionDto> teacherDetails,
+            List<String> commonSubjects,
+            Map<String, List<String>> subjectsByClass,
+            List<PeriodTimingDto> periodTimings,
+            List<SubjectTeacherMappingDto> subjectMappings,
+            Map<String, SubjectTeacherMappingDto> subjectTeacherMap) {
+        this(academicYear, shortBreak, lunchBreak, classes, days, timings, teachers,
+                scheduledTeachers, teacherDetails, commonSubjects, subjectsByClass,
+                periodTimings, subjectMappings, subjectTeacherMap, Map.of());
+    }
+
+    public TimetableMetadataResponse(
+            String academicYear,
+            String shortBreak,
+            String lunchBreak,
+            List<String> classes,
+            List<String> days,
+            List<String> timings,
+            List<String> teachers,
+            List<String> scheduledTeachers,
+            List<TeacherOptionDto> teacherDetails,
+            List<String> commonSubjects,
+            Map<String, List<String>> subjectsByClass,
+            List<PeriodTimingDto> periodTimings,
+            List<SubjectTeacherMappingDto> subjectMappings,
+            Map<String, SubjectTeacherMappingDto> subjectTeacherMap,
+            Map<String, Map<String, SubjectTeacherMappingDto>> subjectMappingsByClass) {
         this.academicYear = academicYear;
         this.shortBreak = shortBreak;
         this.lunchBreak = lunchBreak;
@@ -43,6 +88,10 @@ public class TimetableMetadataResponse {
         this.teacherDetails = teacherDetails;
         this.commonSubjects = commonSubjects;
         this.subjectsByClass = subjectsByClass;
+        this.periodTimings = periodTimings;
+        this.subjectMappings = subjectMappings;
+        this.subjectTeacherMap = subjectTeacherMap;
+        this.subjectMappingsByClass = subjectMappingsByClass;
     }
 
     public String getAcademicYear() {
@@ -131,5 +180,37 @@ public class TimetableMetadataResponse {
 
     public void setSubjectsByClass(Map<String, List<String>> subjectsByClass) {
         this.subjectsByClass = subjectsByClass;
+    }
+
+    public List<PeriodTimingDto> getPeriodTimings() {
+        return periodTimings;
+    }
+
+    public void setPeriodTimings(List<PeriodTimingDto> periodTimings) {
+        this.periodTimings = periodTimings;
+    }
+
+    public List<SubjectTeacherMappingDto> getSubjectMappings() {
+        return subjectMappings;
+    }
+
+    public void setSubjectMappings(List<SubjectTeacherMappingDto> subjectMappings) {
+        this.subjectMappings = subjectMappings;
+    }
+
+    public Map<String, SubjectTeacherMappingDto> getSubjectTeacherMap() {
+        return subjectTeacherMap;
+    }
+
+    public void setSubjectTeacherMap(Map<String, SubjectTeacherMappingDto> subjectTeacherMap) {
+        this.subjectTeacherMap = subjectTeacherMap;
+    }
+
+    public Map<String, Map<String, SubjectTeacherMappingDto>> getSubjectMappingsByClass() {
+        return subjectMappingsByClass;
+    }
+
+    public void setSubjectMappingsByClass(Map<String, Map<String, SubjectTeacherMappingDto>> subjectMappingsByClass) {
+        this.subjectMappingsByClass = subjectMappingsByClass;
     }
 }

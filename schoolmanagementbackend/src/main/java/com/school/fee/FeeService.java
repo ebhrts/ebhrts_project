@@ -119,7 +119,11 @@ public class FeeService {
     }
 
     private StudentFeeDto toDto(Fee fee) {
-        BigDecimal paid = calculatePaid(fee);
+        BigDecimal term1 = zero(fee.getTerm1Paid());
+        BigDecimal term2 = zero(fee.getTerm2Paid());
+        BigDecimal term3 = zero(fee.getTerm3Paid());
+        BigDecimal term4 = zero(fee.getTerm4Paid());
+        BigDecimal paid = term1.add(term2).add(term3).add(term4);
         BigDecimal total = zero(fee.getTotalFee());
         BigDecimal pending = total.subtract(paid);
 
@@ -130,6 +134,10 @@ public class FeeService {
                 zero(fee.getTuitionFee()),
                 zero(fee.getTransportFee()),
                 total,
+                term1,
+                term2,
+                term3,
+                term4,
                 paid,
                 pending
         );
@@ -152,6 +160,7 @@ public class FeeService {
     public List<StudentFeeDto> getStudentFees(Long studentId) {
         return feeRepository.findByStudentId(studentId)
                 .stream()
+                .sorted(Comparator.comparing(Fee::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(this::toDto)
                 .toList();
     }
@@ -493,16 +502,14 @@ public class FeeService {
             );
         }
 
-        if (request.totalFee() == null || request.totalFee().compareTo(BigDecimal.ZERO) < 0) {
+        if (request.totalFee() != null && request.totalFee().compareTo(BigDecimal.ZERO) < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Total annual fee must be zero or greater.");
         }
 
-        if (request.amountPaid() == null
-                || request.amountPaid().compareTo(BigDecimal.ZERO) < 0
-                || request.amountPaid().compareTo(request.totalFee()) > 0) {
+        if (request.amountPaid() == null || request.amountPaid().compareTo(BigDecimal.ZERO) < 0) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Total amount paid must be between 0 and the total annual fee."
+                    "Paid fee amount must be zero or greater."
             );
         }
 
@@ -521,12 +528,36 @@ public class FeeService {
             resolvedStudentId = ensureStudentRecordFromAdmission(matched.getAdmissionId());
         }
 
-        BigDecimal totalFee = request.totalFee().setScale(2, RoundingMode.HALF_UP);
-        BigDecimal amountPaid = request.amountPaid().setScale(2, RoundingMode.HALF_UP);
-
         Fee fee = feeRepository.findByStudentId(resolvedStudentId).stream()
                 .max(Comparator.comparing(Fee::getId))
                 .orElseGet(Fee::new);
+
+        BigDecimal totalFee;
+        if (request.totalFee() != null) {
+            totalFee = request.totalFee().setScale(2, RoundingMode.HALF_UP);
+        } else if (fee.getId() != null) {
+            totalFee = zero(fee.getTotalFee()).setScale(2, RoundingMode.HALF_UP);
+        } else {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Total annual fee is required for a new fee record."
+            );
+        }
+
+        BigDecimal requestedPaid = request.amountPaid().setScale(2, RoundingMode.HALF_UP);
+        boolean addToPaid = Boolean.TRUE.equals(request.addToPaid());
+        BigDecimal amountPaid = addToPaid
+                ? calculatePaid(fee).add(requestedPaid)
+                : requestedPaid;
+
+        if (amountPaid.compareTo(totalFee) > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    addToPaid
+                            ? "Added paid fee plus existing paid amount cannot exceed the total annual fee."
+                            : "Total amount paid must be between 0 and the total annual fee."
+            );
+        }
 
         if (fee.getId() == null) {
             fee.setStudentId(resolvedStudentId);
@@ -565,7 +596,7 @@ public class FeeService {
         fee.setTerm3Paid(term3Paid);
         fee.setTerm4Paid(term4Paid);
 
-        feeRepository.save(fee);
+        feeRepository.saveAndFlush(fee);
 
         return findTeacherStudentFee(String.valueOf(resolvedStudentId), null, null);
     }

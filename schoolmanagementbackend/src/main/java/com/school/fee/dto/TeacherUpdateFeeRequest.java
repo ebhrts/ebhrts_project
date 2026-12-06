@@ -8,5 +8,6 @@ public record TeacherUpdateFeeRequest(
         String admissionId,
         String idCardNumber,
         BigDecimal totalFee,
-        BigDecimal amountPaid
+        BigDecimal amountPaid,
+        Boolean addToPaid
 ) {}

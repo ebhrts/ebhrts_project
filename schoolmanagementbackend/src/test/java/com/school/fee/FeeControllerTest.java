@@ -104,5 +104,47 @@ class FeeControllerTest {
         assertThat(updated.get("term1Paid").decimalValue()).isEqualByComparingTo("10000");
         assertThat(updated.get("term2Paid").decimalValue()).isEqualByComparingTo("5000");
         assertThat(updated.get("pendingAmount").decimalValue()).isEqualByComparingTo("25000");
+
+        String addBody = objectMapper.writeValueAsString(java.util.Map.of(
+                "query", identifier,
+                "totalFee", 40000,
+                "amountPaid", 7000,
+                "addToPaid", true
+        ));
+
+        MvcResult addResult = mockMvc.perform(put("/api/fees/teacher/update")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addBody))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode added = objectMapper.readTree(addResult.getResponse().getContentAsString());
+        assertThat(added.get("totalFee").decimalValue()).isEqualByComparingTo("40000");
+        assertThat(added.get("totalPaid").decimalValue()).isEqualByComparingTo("22000");
+        assertThat(added.get("term1Paid").decimalValue()).isEqualByComparingTo("10000");
+        assertThat(added.get("term2Paid").decimalValue()).isEqualByComparingTo("10000");
+        assertThat(added.get("term3Paid").decimalValue()).isEqualByComparingTo("2000");
+        assertThat(added.get("pendingAmount").decimalValue()).isEqualByComparingTo("18000");
+
+        String editBody = objectMapper.writeValueAsString(java.util.Map.of(
+                "query", identifier,
+                "totalFee", 40000,
+                "amountPaid", 12000,
+                "addToPaid", false
+        ));
+
+        MvcResult editResult = mockMvc.perform(put("/api/fees/teacher/update")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(editBody))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode edited = objectMapper.readTree(editResult.getResponse().getContentAsString());
+        assertThat(edited.get("totalFee").decimalValue()).isEqualByComparingTo("40000");
+        assertThat(edited.get("totalPaid").decimalValue()).isEqualByComparingTo("12000");
+        assertThat(edited.get("term1Paid").decimalValue()).isEqualByComparingTo("10000");
+        assertThat(edited.get("term2Paid").decimalValue()).isEqualByComparingTo("2000");
+        assertThat(edited.get("term3Paid").decimalValue()).isEqualByComparingTo("0");
+        assertThat(edited.get("pendingAmount").decimalValue()).isEqualByComparingTo("28000");
     }
 }

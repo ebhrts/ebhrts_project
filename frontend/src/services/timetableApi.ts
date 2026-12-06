@@ -8,11 +8,15 @@ export interface TimetablePeriod {
   className: string;
   dayOfWeek: string;
   periodNumber: number;
+  startTime?: string;
+  endTime?: string;
   timing: string;
   subject: string;
+  teacherId?: number | null;
   teacherName: string;
   substituteTeacherName: string;
   effectiveTeacherName: string;
+  academicYear?: string;
 }
 
 export interface DaySchedule {
@@ -32,6 +36,8 @@ export interface ClassTimetableResponse {
 export interface TeacherPeriod {
   dayOfWeek: string;
   periodNumber: number;
+  startTime?: string;
+  endTime?: string;
   timing: string;
   className: string;
   subject: string;
@@ -70,6 +76,21 @@ export interface TeacherOption {
   classTeacherFor: string;
 }
 
+export interface PeriodTiming {
+  periodNumber: number;
+  startTime: string;
+  endTime: string;
+  timing: string;
+}
+
+export interface SubjectTeacherMapping {
+  subject: string;
+  teacherId: number | null;
+  teacherName: string;
+  assigned: boolean;
+  matchingTeachers?: string[];
+}
+
 export interface TimetableMetadataResponse {
   academicYear: string;
   shortBreak: string;
@@ -82,6 +103,10 @@ export interface TimetableMetadataResponse {
   teacherDetails: TeacherOption[];
   commonSubjects: string[];
   subjectsByClass: Record<string, string[]>;
+  periodTimings?: PeriodTiming[];
+  subjectMappings?: SubjectTeacherMapping[];
+  subjectTeacherMap?: Record<string, SubjectTeacherMapping>;
+  subjectMappingsByClass?: Record<string, Record<string, SubjectTeacherMapping>>;
 }
 
 export interface AbsentCoverageSlot {
@@ -137,6 +162,27 @@ export async function getClassTimetable(className: string): Promise<ClassTimetab
   return parseJsonOrThrow<ClassTimetableResponse>(response, "Failed to load class timetable");
 }
 
+export async function getAllClassTimetables(): Promise<ClassTimetableResponse[]> {
+  const response = await fetch(`${API_BASE_URL}/classes`, {
+    headers: getAuthHeaders(),
+  });
+  return parseJsonOrThrow<ClassTimetableResponse[]>(response, "Failed to load all class timetables");
+}
+
+export async function getMyStudentTimetable(): Promise<ClassTimetableResponse> {
+  const response = await fetch(`${API_BASE_URL}/student/me`, {
+    headers: getAuthHeaders(),
+  });
+  return parseJsonOrThrow<ClassTimetableResponse>(response, "Failed to load student class timetable");
+}
+
+export async function getMyTeacherTimetable(): Promise<TeacherScheduleResponse> {
+  const response = await fetch(`${API_BASE_URL}/teacher/me`, {
+    headers: getAuthHeaders(),
+  });
+  return parseJsonOrThrow<TeacherScheduleResponse>(response, "Failed to load your teacher timetable");
+}
+
 export async function generateAllTimetables(payload: {
   commonPeriod1: number;
   commonSubject1: string;
@@ -177,12 +223,70 @@ export async function getAvailableTeachers(
   return parseJsonOrThrow<AvailableTeachersResponse>(response, "Failed to load available teachers");
 }
 
-export async function updateTimetablePeriod(payload: {
+export async function createTimetableSlot(payload: {
   className: string;
   dayOfWeek: string;
   periodNumber: number;
+  startTime?: string;
+  endTime?: string;
   subject: string;
+  teacherId?: number | null;
+  teacherName?: string;
+}): Promise<ClassTimetableResponse> {
+  const response = await fetch(`${API_BASE_URL}/slots`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<ClassTimetableResponse>(response, "Failed to create timetable entry");
+}
+
+export async function editTimetableSlot(
+  id: number,
+  payload: {
+    className: string;
+    dayOfWeek: string;
+    periodNumber: number;
+    startTime?: string;
+    endTime?: string;
+    subject: string;
+    teacherId?: number | null;
+    teacherName?: string;
+  }
+): Promise<ClassTimetableResponse> {
+  const response = await fetch(`${API_BASE_URL}/slots/${id}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<ClassTimetableResponse>(response, "Failed to update timetable entry");
+}
+
+export async function deleteTimetableSlot(id: number): Promise<ClassTimetableResponse> {
+  const response = await fetch(`${API_BASE_URL}/slots/${id}`, {
+    method: "DELETE",
+    headers: getAuthHeaders(),
+  });
+  return parseJsonOrThrow<ClassTimetableResponse>(response, "Failed to delete timetable entry");
+}
+
+export async function updateTimetablePeriod(payload: {
+  id?: number | null;
+  className: string;
+  dayOfWeek: string;
+  periodNumber: number;
+  startTime?: string;
+  endTime?: string;
+  subject: string;
+  teacherId?: number | null;
   teacherName: string;
+  allowOverwrite?: boolean;
 }): Promise<ClassTimetableResponse> {
   const response = await fetch(`${API_BASE_URL}/period`, {
     method: "PUT",

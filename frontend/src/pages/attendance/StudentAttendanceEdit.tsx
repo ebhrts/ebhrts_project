@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   Attendance,
   AttendanceFilter,
@@ -24,6 +24,10 @@ function AttendanceManagement() {
   );
 
   const [absentRollNumbers, setAbsentRollNumbers] = useState("");
+  const absentRollNumbersRef = useRef(absentRollNumbers);
+  useEffect(() => {
+    absentRollNumbersRef.current = absentRollNumbers;
+  }, [absentRollNumbers]);
   const [attendanceFilter, setAttendanceFilter] =
     useState<AttendanceFilter>("ALL");
 
@@ -120,49 +124,54 @@ function AttendanceManagement() {
 
   // LOAD STUDENTS WHEN CLASS OR DATE CHANGES
   useEffect(() => {
-    if (!selectedClass || !selectedDate) {
-      setStudents([]);
-      setInvalidRollNumbers([]);
-      setLoading(false);
-      setLoadError("");
-      return;
-    }
-
     let active = true;
-    setLoading(true);
-    setLoadError("");
+    Promise.resolve().then(() => {
+      if (!active) return;
 
-    getClassAttendanceApi(selectedClass, selectedDate)
-      .then((data) => {
-        if (active) {
-          if (absentRollNumbers.trim()) {
-            const { updated, invalid } = applyAbsentListToStudents(
-              data,
-              absentRollNumbers
-            );
-            setStudents(updated);
-            setInvalidRollNumbers(invalid);
-          } else {
-            setStudents(data);
-            setInvalidRollNumbers([]);
+      if (!selectedClass || !selectedDate) {
+        setStudents([]);
+        setInvalidRollNumbers([]);
+        setLoading(false);
+        setLoadError("");
+        return;
+      }
+
+      setLoading(true);
+      setLoadError("");
+
+      getClassAttendanceApi(selectedClass, selectedDate)
+        .then((data) => {
+          if (active) {
+            const currentAbsent = absentRollNumbersRef.current;
+            if (currentAbsent.trim()) {
+              const { updated, invalid } = applyAbsentListToStudents(
+                data,
+                currentAbsent
+              );
+              setStudents(updated);
+              setInvalidRollNumbers(invalid);
+            } else {
+              setStudents(data);
+              setInvalidRollNumbers([]);
+            }
           }
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setStudents([]);
-          setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load students for the selected class."
-          );
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
+        })
+        .catch((error: unknown) => {
+          if (active) {
+            setStudents([]);
+            setLoadError(
+              error instanceof Error
+                ? error.message
+                : "Failed to load students for the selected class."
+            );
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setLoading(false);
+          }
+        });
+    });
 
     return () => {
       active = false;

@@ -140,13 +140,3 @@ export async function deleteTeacher(id: string | number): Promise<void> {
     throw new Error(data?.message || 'Failed to delete teacher.');
   }
 }
-
-export async function deleteTeacher(id: string | number) {
-  const response = await fetch(`${ADMIN_TEACHERS_URL}/${id}`, {
-    method: 'DELETE',
-    headers: getAuthHeaders(),
-  });
-  if (!response.ok) {
-    throw new Error('Failed to delete teacher.');
-  }
-}

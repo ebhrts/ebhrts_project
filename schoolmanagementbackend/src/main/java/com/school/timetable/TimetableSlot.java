@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
+import java.time.LocalTime;
 
 @Entity
 @Table(
@@ -32,14 +33,26 @@ public class TimetableSlot {
     @Column(name = "period_number", nullable = false)
     private Integer periodNumber;
 
+    @Column(name = "start_time")
+    private LocalTime startTime;
+
+    @Column(name = "end_time")
+    private LocalTime endTime;
+
     @Column(nullable = false, length = 100)
     private String subject;
+
+    @Column(name = "teacher_id")
+    private Long teacherId;
 
     @Column(name = "teacher_name", length = 150)
     private String teacherName;
 
     @Column(name = "substitute_teacher_name", length = 150)
     private String substituteTeacherName;
+
+    @Column(name = "academic_year", length = 20)
+    private String academicYear;
 
     public TimetableSlot() {
     }
@@ -57,6 +70,29 @@ public class TimetableSlot {
         this.subject = subject;
         this.teacherName = teacherName;
         this.substituteTeacherName = substituteTeacherName;
+    }
+
+    public TimetableSlot(
+            String className,
+            String dayOfWeek,
+            Integer periodNumber,
+            LocalTime startTime,
+            LocalTime endTime,
+            String subject,
+            Long teacherId,
+            String teacherName,
+            String substituteTeacherName,
+            String academicYear) {
+        this.className = className;
+        this.dayOfWeek = dayOfWeek;
+        this.periodNumber = periodNumber;
+        this.startTime = startTime;
+        this.endTime = endTime;
+        this.subject = subject;
+        this.teacherId = teacherId;
+        this.teacherName = teacherName;
+        this.substituteTeacherName = substituteTeacherName;
+        this.academicYear = academicYear;
     }
 
     @Transient
@@ -121,5 +157,37 @@ public class TimetableSlot {
 
     public void setSubstituteTeacherName(String substituteTeacherName) {
         this.substituteTeacherName = substituteTeacherName;
+    }
+
+    public LocalTime getStartTime() {
+        return startTime;
+    }
+
+    public void setStartTime(LocalTime startTime) {
+        this.startTime = startTime;
+    }
+
+    public LocalTime getEndTime() {
+        return endTime;
+    }
+
+    public void setEndTime(LocalTime endTime) {
+        this.endTime = endTime;
+    }
+
+    public Long getTeacherId() {
+        return teacherId;
+    }
+
+    public void setTeacherId(Long teacherId) {
+        this.teacherId = teacherId;
+    }
+
+    public String getAcademicYear() {
+        return academicYear;
+    }
+
+    public void setAcademicYear(String academicYear) {
+        this.academicYear = academicYear;
     }
 }

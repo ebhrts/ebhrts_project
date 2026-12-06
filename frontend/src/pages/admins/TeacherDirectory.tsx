@@ -44,17 +44,14 @@ function TeacherDirectory({
 
   const [search, setSearch] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("All");
-  const [teacherList, setTeacherList] = useState<Teacher[]>(teachers);
-
-  useEffect(() => {
-    setTeacherList(teachers);
-  }, [teachers]);
+  const [fetchedTeachers, setFetchedTeachers] = useState<Teacher[] | null>(null);
+  const teacherList = fetchedTeachers ?? teachers;
 
   useEffect(() => {
     getTeachers()
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
-          setTeacherList(data);
+          setFetchedTeachers(data);
         }
       })
       .catch(() => {});
@@ -89,7 +86,9 @@ function TeacherDirectory({
     if (confirmed) {
       try {
         await deleteTeacher(teacher.id);
-        setTeacherList((prev) => prev.filter((t) => t.id !== teacher.id));
+        setFetchedTeachers((prev) =>
+          (prev ?? teachers).filter((t) => t.id !== teacher.id)
+        );
         onDeleteTeacher(teacher.id);
       } catch (err) {
         alert(err instanceof Error ? err.message : "Failed to delete teacher");

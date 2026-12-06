@@ -5,6 +5,8 @@ import {
   getCurrentStudentForFees,
   getPaymentHistory,
   getStudentFees,
+  type PaymentResponse,
+  type StudentFee,
 } from "../../services/fees";
 import "./fees.css";
 
@@ -22,6 +24,74 @@ interface Term {
   payments: Payment[];
 }
 
+function buildTermsFromFee(
+  currentFee: StudentFee,
+  history: PaymentResponse[]
+): Term[] {
+  const totalFeeValue = Number(currentFee.totalFee || 0);
+  const baseTermAmount = Math.floor((totalFeeValue * 100) / 4) / 100;
+  const term4Amount = Number((totalFeeValue - baseTermAmount * 3).toFixed(2));
+  const recordTermPaid = [
+    Number(currentFee.term1Paid ?? 0),
+    Number(currentFee.term2Paid ?? 0),
+    Number(currentFee.term3Paid ?? 0),
+    Number(currentFee.term4Paid ?? 0),
+  ];
+
+  return [1, 2, 3, 4].map((termNum) => {
+    const termAmount = termNum === 4 ? term4Amount : baseTermAmount;
+    const termPayments: Payment[] = history
+      .filter((p) => p.termNumber === termNum)
+      .map((p) => ({
+        id: p.id,
+        amount: Number(p.amount),
+        date: p.paymentDate,
+        method: p.paymentMethod,
+      }));
+
+    const paymentsSum = Number(
+      termPayments.reduce((sum, p) => sum + p.amount, 0).toFixed(2)
+    );
+    const paidFromFeeRecord = Number((recordTermPaid[termNum - 1] || 0).toFixed(2));
+    const paid = Math.max(paidFromFeeRecord, paymentsSum);
+
+    const displayPayments = [...termPayments];
+    const teacherRecordedDelta = Number((paid - paymentsSum).toFixed(2));
+    if (teacherRecordedDelta > 0) {
+      displayPayments.unshift({
+        id: -termNum,
+        amount: teacherRecordedDelta,
+        date: "Updated by Teacher",
+        method: "Recorded",
+      });
+    }
+
+    return {
+      term: termNum,
+      amount: termAmount,
+      paid,
+      payments: displayPayments,
+    };
+  });
+}
+
+async function fetchStudentFeeSnapshot() {
+  const profile = await getCurrentStudentForFees();
+  if (!profile?.id) return null;
+
+  const fees = await getStudentFees(Number(profile.id));
+  if (!Array.isArray(fees) || fees.length === 0) {
+    return { profile, currentFee: null, history: [] as PaymentResponse[] };
+  }
+
+  const currentFee = fees.reduce(
+    (latest, item) => (item.id > latest.id ? item : latest),
+    fees[0]
+  );
+  const history = await getPaymentHistory(currentFee.id).catch(() => []);
+  return { profile, currentFee, history };
+}
+
 export default function StudentFees() {
   const [studentInfo, setStudentInfo] = useState({
     name: "",
@@ -29,6 +99,7 @@ export default function StudentFees() {
     className: "",
   });
   const [feeId, setFeeId] = useState<number | null>(null);
+  const [academicYear, setAcademicYear] = useState("");
   const [tuitionFee, setTuitionFee] = useState(0);
   const [transportFee, setTransportFee] = useState(0);
   const totalFee = tuitionFee + transportFee;
@@ -38,57 +109,45 @@ export default function StudentFees() {
   useEffect(() => {
     let active = true;
 
-    const loadStudentFees = async () => {
-      try {
-        const profile = await getCurrentStudentForFees();
-        if (!active || !profile?.id) return;
+    const loadSnapshot = () => {
+      fetchStudentFeeSnapshot()
+        .then((snapshot) => {
+          if (!active || !snapshot) return;
+          const { profile, currentFee, history } = snapshot;
 
-        setStudentInfo({
-          name: `${profile.firstName || ""} ${profile.lastName || ""}`.trim(),
-          studentId: String(profile.idNumber || profile.id),
-          className: profile.studentClass || "",
+          setStudentInfo({
+            name: `${profile.firstName || ""} ${profile.lastName || ""}`.trim(),
+            studentId: String(profile.idNumber || profile.id),
+            className: profile.studentClass || "",
+          });
+
+          if (!currentFee) {
+            setFeeId(null);
+            setAcademicYear("");
+            setTuitionFee(0);
+            setTransportFee(0);
+            setTerms([]);
+            return;
+          }
+
+          setFeeId(currentFee.id);
+          setAcademicYear(currentFee.academicYear || "");
+          setTuitionFee(Number(currentFee.tuitionFee || 0));
+          setTransportFee(Number(currentFee.transportFee || 0));
+          setTerms(buildTermsFromFee(currentFee, history));
+        })
+        .catch(() => {
+          // Keep empty state on error
         });
-
-        const fees = await getStudentFees(Number(profile.id));
-        if (!active || !Array.isArray(fees) || fees.length === 0) return;
-
-        const currentFee = fees[0];
-        setFeeId(currentFee.id);
-        setTuitionFee(Number(currentFee.tuitionFee || 0));
-        setTransportFee(Number(currentFee.transportFee || 0));
-
-        const history = await getPaymentHistory(currentFee.id).catch(() => []);
-        if (!active) return;
-
-        const termAmount = Number(currentFee.totalFee || 0) / 4;
-        const builtTerms: Term[] = [1, 2, 3, 4].map((termNum) => {
-          const termPayments: Payment[] = history
-            .filter((p) => p.termNumber === termNum)
-            .map((p) => ({
-              id: p.id,
-              amount: Number(p.amount),
-              date: p.paymentDate,
-              method: p.paymentMethod,
-            }));
-
-          const paid = termPayments.reduce((sum, p) => sum + p.amount, 0);
-          return {
-            term: termNum,
-            amount: termAmount,
-            paid,
-            payments: termPayments,
-          };
-        });
-
-        setTerms(builtTerms);
-      } catch {
-        // Keep empty state on error
-      }
     };
 
-    loadStudentFees();
+    loadSnapshot();
+    const handleFocus = () => loadSnapshot();
+    window.addEventListener("focus", handleFocus);
+
     return () => {
       active = false;
+      window.removeEventListener("focus", handleFocus);
     };
   }, []);
 
@@ -161,38 +220,39 @@ export default function StudentFees() {
     }
 
     try {
-      let savedPayment: Payment = {
-        id: Date.now(),
-        amount,
-        date: new Date().toLocaleDateString("en-IN"),
-        method: paymentMethod,
-      };
-
       if (feeId !== null) {
-        const res = await addPayment(feeId, {
+        await addPayment(feeId, {
           termNumber: selectedTerm,
           amount,
           paymentMethod,
         });
-        savedPayment = {
-          id: res.id,
-          amount: Number(res.amount),
-          date: res.paymentDate,
-          method: res.paymentMethod,
+        const snapshot = await fetchStudentFeeSnapshot();
+        if (snapshot?.currentFee) {
+          setFeeId(snapshot.currentFee.id);
+          setAcademicYear(snapshot.currentFee.academicYear || "");
+          setTuitionFee(Number(snapshot.currentFee.tuitionFee || 0));
+          setTransportFee(Number(snapshot.currentFee.transportFee || 0));
+          setTerms(buildTermsFromFee(snapshot.currentFee, snapshot.history));
+        }
+      } else {
+        const savedPayment: Payment = {
+          id: Date.now(),
+          amount,
+          date: new Date().toLocaleDateString("en-IN"),
+          method: paymentMethod,
         };
+        setTerms((previousTerms) =>
+          previousTerms.map((term) =>
+            term.term === selectedTerm
+              ? {
+                  ...term,
+                  paid: term.paid + savedPayment.amount,
+                  payments: [...term.payments, savedPayment],
+                }
+              : term
+          )
+        );
       }
-
-      setTerms((previousTerms) =>
-        previousTerms.map((term) =>
-          term.term === selectedTerm
-            ? {
-                ...term,
-                paid: term.paid + savedPayment.amount,
-                payments: [...term.payments, savedPayment],
-              }
-            : term
-        )
-      );
 
       alert("Payment Successful!");
       closePayment();
@@ -230,7 +290,7 @@ export default function StudentFees() {
       <section className="fee-structure">
         <h2>Fee Structure</h2>
 
-        <p>Academic Year 2025 - 2026 | {studentInfo.className || "—"}</p>
+        <p>Academic Year {academicYear || "2025 - 2026"} | {studentInfo.className || "—"}</p>
 
         <div className="fee-types">
           <div className="fee-type">
@@ -279,19 +339,21 @@ export default function StudentFees() {
         <div className="terms-grid">
 
           {terms.map((term) => {
-            const due = term.amount - term.paid;
+            const due = Math.max(Number((term.amount - term.paid).toFixed(2)), 0);
 
             const status =
-              due === 0
-                ? "Paid"
-                : term.paid > 0
-                  ? "Partially Paid"
-                  : "Pending";
+              term.amount === 0
+                ? "Pending"
+                : due === 0
+                  ? "Paid"
+                  : term.paid > 0
+                    ? "Partially Paid"
+                    : "Pending";
 
             return (
               <div
                 className={`term-card ${
-                  due === 0 ? "completed" : ""
+                  term.amount > 0 && due === 0 ? "completed" : ""
                 }`}
                 key={term.term}
               >
@@ -301,7 +363,7 @@ export default function StudentFees() {
 
                   <span
                     className={
-                      due === 0
+                      term.amount > 0 && due === 0
                         ? "paid-badge"
                         : term.paid > 0
                           ? "partial-badge"
@@ -332,7 +394,7 @@ export default function StudentFees() {
                   <div
                     className="term-progress-fill"
                     style={{
-                      width: `${(term.paid / term.amount) * 100}%`,
+                      width: `${term.amount > 0 ? Math.min((term.paid / term.amount) * 100, 100) : 0}%`,
                     }}
                   />
                 </div>
@@ -346,7 +408,7 @@ export default function StudentFees() {
                   </button>
                 )}
 
-                {due === 0 && (
+                {term.amount > 0 && due === 0 && (
                   <div className="paid-message">
                     Payment Completed
                   </div>

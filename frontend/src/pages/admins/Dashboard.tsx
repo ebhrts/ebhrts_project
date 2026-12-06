@@ -13,6 +13,7 @@ export const Dashboard: React.FC = () => {
     name: "",
     email: "",
     subject: "",
+    mobile: "",
   });
 
   const [stats, setStats] = useState<DashboardStats>({

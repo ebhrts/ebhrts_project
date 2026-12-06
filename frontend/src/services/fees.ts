@@ -13,6 +13,10 @@ export interface StudentFee {
   tuitionFee: number;
   transportFee: number;
   totalFee: number;
+  term1Paid?: number;
+  term2Paid?: number;
+  term3Paid?: number;
+  term4Paid?: number;
   totalPaid: number;
   pendingAmount: number;
 }
@@ -178,8 +182,9 @@ export interface TeacherUpdateFeeRequest {
   studentId?: string;
   admissionId?: string;
   idCardNumber?: string;
-  totalFee: number;
+  totalFee?: number;
   amountPaid: number;
+  addToPaid?: boolean;
 }
 
 function buildTeacherSearchQuery(

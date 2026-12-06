@@ -16,6 +16,9 @@ import com.school.timetable.dto.UpdatePeriodRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -47,8 +51,30 @@ public class TimetableController {
         return ResponseEntity.ok(timetableService.getMetadata());
     }
 
+    @GetMapping("/student/me")
+    public ResponseEntity<ClassTimetableResponse> getMyStudentTimetable(Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(timetableService.getMyStudentTimetable(username));
+    }
+
+    @GetMapping("/teacher/me")
+    public ResponseEntity<TeacherScheduleResponse> getMyTeacherSchedule(Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(timetableService.getMyTeacherSchedule(username));
+    }
+
     @GetMapping("/class/{className}")
-    public ResponseEntity<ClassTimetableResponse> getClassTimetable(@PathVariable String className) {
+    public ResponseEntity<ClassTimetableResponse> getClassTimetable(
+            @PathVariable String className,
+            Authentication authentication) {
+        if (authentication != null && hasRole(authentication, "ROLE_STUDENT") && !hasRole(authentication, "ROLE_ADMIN")) {
+            String studentClass = timetableService.getStudentClassName(authentication.getName());
+            ClassTimetableResponse requested = timetableService.getClassTimetable(className);
+            if (!studentClass.equalsIgnoreCase(requested.getClassName())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only access your own class timetable.");
+            }
+            return ResponseEntity.ok(requested);
+        }
         return ResponseEntity.ok(timetableService.getClassTimetable(className));
     }
 
@@ -64,7 +90,14 @@ public class TimetableController {
     }
 
     @GetMapping("/teacher/{teacherName}")
-    public ResponseEntity<TeacherScheduleResponse> getTeacherSchedule(@PathVariable String teacherName) {
+    public ResponseEntity<TeacherScheduleResponse> getTeacherSchedule(
+            @PathVariable String teacherName,
+            Authentication authentication) {
+        if (authentication != null && hasRole(authentication, "ROLE_TEACHER") && !hasRole(authentication, "ROLE_ADMIN")) {
+            if (!timetableService.isSameAuthenticatedTeacher(authentication.getName(), teacherName)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only access your own timetable.");
+            }
+        }
         return ResponseEntity.ok(timetableService.getTeacherSchedule(teacherName));
     }
 
@@ -76,6 +109,24 @@ public class TimetableController {
         return ResponseEntity.ok(
                 timetableService.getAvailableTeachers(className, dayOfWeek, periodNumber)
         );
+    }
+
+    @PostMapping("/slots")
+    public ResponseEntity<ClassTimetableResponse> createSlot(
+            @Valid @RequestBody UpdatePeriodRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(timetableService.createSlot(request));
+    }
+
+    @PutMapping("/slots/{id}")
+    public ResponseEntity<ClassTimetableResponse> editSlot(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdatePeriodRequest request) {
+        return ResponseEntity.ok(timetableService.editSlot(id, request));
+    }
+
+    @DeleteMapping("/slots/{id}")
+    public ResponseEntity<ClassTimetableResponse> deleteSlot(@PathVariable Long id) {
+        return ResponseEntity.ok(timetableService.deleteSlot(id));
     }
 
     @PutMapping("/period")
@@ -163,5 +214,21 @@ public class TimetableController {
     public ResponseEntity<Map<String, Object>> handleConflict(IllegalStateException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("success", false, "message", ex.getMessage()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .findFirst()
+                .map(err -> err.getDefaultMessage() != null ? err.getDefaultMessage() : "Invalid timetable request")
+                .orElse("Invalid timetable request");
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("success", false, "message", message));
+    }
+
+    private boolean hasRole(Authentication authentication, String role) {
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(role::equalsIgnoreCase);
     }
 }

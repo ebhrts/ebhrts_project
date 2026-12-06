@@ -5,6 +5,7 @@ import LandingPage from './pages/public/LandingPage';
 import Login from './pages/auth/Login';
 
 import StudentHome from './pages/students/StudentHome';
+import AdminTimetable from './pages/timetable/AdminTimetable';
 import StudentTimetable from './pages/timetable/StudentTimetable';
 import StudentAttendance from './pages/attendance/StudentAttendance';
 import StudentAttendanceEdit from './pages/attendance/StudentAttendanceEdit';
@@ -234,16 +235,8 @@ export const App: React.FC = () => {
               <Route index element={<AdminDashboard />} />
               <Route path="admission-form" element={<AdmissionForm />} />
               <Route path="details" element={<AdminDetails />} />
-              {/* Admin sees both timetables */}
-              <Route
-                path="timetable"
-                element={
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-                    <StudentTimetable />
-                    <TeacherTimetable />
-                  </div>
-                }
-              />
+              {/* Admin Timetable Management */}
+              <Route path="timetable" element={<AdminTimetable />} />
               <Route
                 path="notice-board"
                 element={
@@ -279,7 +272,7 @@ export const App: React.FC = () => {
                 element={
                   <EditTeacher
                     teachers={teachers}
-                    onUpdateTeacher={handleUpdateTeacher}
+                    onUpdateTeacher={(id, data) => handleUpdateTeacher({ id, ...data })}
                   />
                 }
               />
