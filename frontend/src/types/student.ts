@@ -1,4 +1,5 @@
 export interface StudentHomeData {
+  id?: number;
   firstName: string;
   lastName: string;
   dob: string;

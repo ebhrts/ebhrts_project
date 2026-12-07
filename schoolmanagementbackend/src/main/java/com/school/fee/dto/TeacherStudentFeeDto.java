@@ -21,6 +21,7 @@ public class TeacherStudentFeeDto {
     private BigDecimal term4Paid;
     private BigDecimal totalPaid;
     private BigDecimal pendingAmount;
+    private String eventName;
 
     public TeacherStudentFeeDto() {}
 
@@ -42,6 +43,30 @@ public class TeacherStudentFeeDto {
             BigDecimal term4Paid,
             BigDecimal totalPaid,
             BigDecimal pendingAmount) {
+        this(studentId, admissionId, admissionNumber, idCardNumber, studentName, className,
+                feeId, academicYear, tuitionFee, transportFee, totalFee,
+                term1Paid, term2Paid, term3Paid, term4Paid, totalPaid, pendingAmount, null);
+    }
+
+    public TeacherStudentFeeDto(
+            Long studentId,
+            Long admissionId,
+            String admissionNumber,
+            String idCardNumber,
+            String studentName,
+            String className,
+            Long feeId,
+            String academicYear,
+            BigDecimal tuitionFee,
+            BigDecimal transportFee,
+            BigDecimal totalFee,
+            BigDecimal term1Paid,
+            BigDecimal term2Paid,
+            BigDecimal term3Paid,
+            BigDecimal term4Paid,
+            BigDecimal totalPaid,
+            BigDecimal pendingAmount,
+            String eventName) {
         this.studentId = studentId;
         this.admissionId = admissionId;
         this.admissionNumber = admissionNumber;
@@ -59,6 +84,7 @@ public class TeacherStudentFeeDto {
         this.term4Paid = term4Paid;
         this.totalPaid = totalPaid;
         this.pendingAmount = pendingAmount;
+        this.eventName = eventName;
     }
 
     public Long getStudentId() { return studentId; }
@@ -111,4 +137,7 @@ public class TeacherStudentFeeDto {
 
     public BigDecimal getPendingAmount() { return pendingAmount; }
     public void setPendingAmount(BigDecimal pendingAmount) { this.pendingAmount = pendingAmount; }
+
+    public String getEventName() { return eventName; }
+    public void setEventName(String eventName) { this.eventName = eventName; }
 }

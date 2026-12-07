@@ -19,6 +19,27 @@ export interface StudentFee {
   term4Paid?: number;
   totalPaid: number;
   pendingAmount: number;
+  term1LastPaymentDate?: string | null;
+  term2LastPaymentDate?: string | null;
+  term3LastPaymentDate?: string | null;
+  term4LastPaymentDate?: string | null;
+  lastPaymentDate?: string | null;
+  term1LastPaymentDateTime?: string | null;
+  term2LastPaymentDateTime?: string | null;
+  term3LastPaymentDateTime?: string | null;
+  term4LastPaymentDateTime?: string | null;
+  lastPaymentDateTime?: string | null;
+  term1Payments?: PaymentResponse[];
+  term2Payments?: PaymentResponse[];
+  term3Payments?: PaymentResponse[];
+  term4Payments?: PaymentResponse[];
+  eventName?: string | null;
+}
+
+export interface StudentLastPaymentDateResponse {
+  studentId: number;
+  lastPaymentDate: string | null;
+  lastPaymentDateTime?: string | null;
 }
 
 export interface CreateFeeRequest {
@@ -46,6 +67,10 @@ export interface PaymentResponse {
   amount: number;
   paymentDate: string;
   paymentMethod: string;
+  status?: string;
+  transactionId?: string | null;
+  paidAt?: string | null;
+  recordedBy?: string | null;
 }
 
 // ===============================
@@ -168,6 +193,7 @@ export interface TeacherStudentFeeRecord {
   term4Paid: number;
   totalPaid: number;
   pendingAmount: number;
+  eventName?: string | null;
 }
 
 export interface TeacherStudentSearchParams {
@@ -182,9 +208,12 @@ export interface TeacherUpdateFeeRequest {
   studentId?: string;
   admissionId?: string;
   idCardNumber?: string;
+  tuitionFee?: number;
   totalFee?: number;
+  transportFee?: number;
   amountPaid: number;
   addToPaid?: boolean;
+  paymentRequestId?: string;
 }
 
 function buildTeacherSearchQuery(
@@ -249,3 +278,312 @@ export async function getCurrentStudentForFees(): Promise<CurrentStudentProfile 
   if (!response.ok) return null;
   return response.json();
 }
+
+// ===============================
+// ADDITIONAL FEES APIs
+// ===============================
+
+export const ADDITIONAL_FEE_CATEGORIES = [
+  "Sports Fee",
+  "Computer Fee",
+  "Event Fee",
+  "Examination Fee",
+  "Laboratory Fee",
+  "Other Fee",
+] as const;
+
+export type AdditionalFeeCategory = (typeof ADDITIONAL_FEE_CATEGORIES)[number];
+export type AdditionalFeeStatus = "Fully Paid" | "Not Paid";
+
+export interface AdditionalFeeRecord {
+  id: number;
+  studentId: number | null;
+  admissionId: number | null;
+  idCardNumber: string | null;
+  studentName: string;
+  className: string;
+  feeCategory: AdditionalFeeCategory | string;
+  feeName: string;
+  eventName?: string;
+  totalFee: number;
+  paidAmount: number;
+  dueAmount: number;
+  paymentStatus: AdditionalFeeStatus;
+  dueDate: string | null;
+  updatedAt: string;
+}
+
+export interface AdditionalFeePaymentRecord {
+  id: number;
+  additionalFeeId: number;
+  amount: number;
+  paymentDate: string;
+  paymentMode: string;
+  transactionReference: string;
+  recordedBy: string | null;
+}
+
+export interface AdditionalFeeSummary {
+  totalStudents: number;
+  fullyPaidStudents: number;
+  notPaidStudents: number;
+}
+
+export interface AdditionalFeePageResponse {
+  records: AdditionalFeeRecord[];
+  summary: AdditionalFeeSummary;
+  totalRecords: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface AdditionalFeeStudentSearchResult {
+  studentId: number | null;
+  admissionId: number | null;
+  idCardNumber: string | null;
+  studentName: string;
+  className: string;
+  existingFees: AdditionalFeeRecord[];
+}
+
+export interface AdditionalFeeUpdateRequest {
+  query?: string;
+  studentId?: string;
+  admissionId?: string;
+  idCardNumber?: string;
+  feeCategory: string;
+  feeName?: string;
+  eventName: string;
+  amount: number;
+  paymentMode?: string;
+}
+
+export interface AdditionalFeeUpdateResponse {
+  fee: AdditionalFeeRecord;
+  payment: AdditionalFeePaymentRecord;
+}
+
+export interface AdditionalFeeDetailsResponse {
+  fee: AdditionalFeeRecord;
+  payments: AdditionalFeePaymentRecord[];
+}
+
+export interface AdditionalFeeQueryParams {
+  query?: string;
+  feeCategory?: string;
+  paymentStatus?: string;
+  page?: number;
+  size?: number;
+}
+
+export const searchStudentForAdditionalFees = (query: string) => {
+  const qs = new URLSearchParams({ query: query.trim() }).toString();
+  return apiRequest<AdditionalFeeStudentSearchResult>(
+    `/teacher/additional/student/search?${qs}`
+  );
+};
+
+export const updateAdditionalFee = (data: AdditionalFeeUpdateRequest) =>
+  apiRequest<AdditionalFeeUpdateResponse>("/teacher/additional/update", {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
+
+export const getAdditionalFees = (params?: AdditionalFeeQueryParams) => {
+  const query = new URLSearchParams();
+  if (params?.query?.trim()) {
+    query.set("query", params.query.trim());
+  }
+  if (params?.feeCategory && params.feeCategory !== "All Categories") {
+    query.set("feeCategory", params.feeCategory);
+  }
+  if (params?.paymentStatus && params.paymentStatus !== "All") {
+    query.set("paymentStatus", params.paymentStatus);
+  }
+  if (params?.page != null) {
+    query.set("page", String(params.page));
+  }
+  if (params?.size != null) {
+    query.set("size", String(params.size));
+  }
+  const qs = query.toString();
+  return apiRequest<AdditionalFeePageResponse>(
+    `/teacher/additional${qs ? `?${qs}` : ""}`
+  );
+};
+
+export const getAdditionalFeeDetails = (additionalFeeId: number) =>
+  apiRequest<AdditionalFeeDetailsResponse>(
+    `/teacher/additional/${additionalFeeId}`
+  );
+
+export const getAdditionalFeePaymentHistory = (additionalFeeId: number) =>
+  apiRequest<AdditionalFeePaymentRecord[]>(
+    `/teacher/additional/${additionalFeeId}/payments`
+  );
+
+// ===============================
+// LAST PAYMENT DATE HELPER & API
+// ===============================
+
+export const getMyLastPaymentDate = () =>
+  apiRequest<StudentLastPaymentDateResponse>("/student/me/payment-dates");
+
+export function formatDateDDMMYYYY(isoDate?: string | null): string {
+  if (!isoDate) {
+    return "-";
+  }
+  const trimmed = isoDate.trim();
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    return `${day}-${month}-${year}`;
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return "-";
+  }
+  const dd = String(parsed.getDate()).padStart(2, "0");
+  const mm = String(parsed.getMonth() + 1).padStart(2, "0");
+  const yyyy = parsed.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
+export function formatDateTimeDDMMYYYY(
+  isoDateTime?: string | null,
+  fallbackIsoDate?: string | null
+): string {
+  if (!isoDateTime) {
+    return formatDateDDMMYYYY(fallbackIsoDate);
+  }
+  const trimmed = isoDateTime.trim();
+  const localMatch =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(
+      trimmed
+    );
+  if (localMatch) {
+    const [, year, month, day, hourRaw, minute] = localMatch;
+    const hour24 = Number(hourRaw);
+    const period = hour24 >= 12 ? "PM" : "AM";
+    const hour12 = String(hour24 % 12 === 0 ? 12 : hour24 % 12).padStart(
+      2,
+      "0"
+    );
+    return `${day}-${month}-${year}, ${hour12}:${minute} ${period}`;
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return formatDateDDMMYYYY(fallbackIsoDate);
+  }
+  const parts = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(parsed);
+  const pick = (type: string) =>
+    parts.find((part) => part.type === type)?.value || "";
+  const day = pick("day");
+  const month = pick("month");
+  const year = pick("year");
+  const hour = pick("hour").padStart(2, "0");
+  const minute = pick("minute").padStart(2, "0");
+  const dayPeriod = pick("dayPeriod").toUpperCase();
+  if (!day || !month || !year || !hour || !minute) {
+    return formatDateDDMMYYYY(fallbackIsoDate);
+  }
+  return `${day}-${month}-${year}, ${hour}:${minute} ${dayPeriod}`.trim();
+}
+
+export function formatPaymentMethodLabel(rawMethod?: string | null): "CASH" | "ONLINE" {
+  const normalized = (rawMethod || "").trim().toUpperCase();
+  if (normalized === "CASH" || normalized === "RECORDED") {
+    return "CASH";
+  }
+  return "ONLINE";
+}
+
+// ===============================
+// FEE CONCERNS APIs
+// ===============================
+
+export const FEE_CONCERN_CATEGORIES = [
+  "Fee Amount Issue",
+  "Payment Not Updated",
+  "Payment Receipt Issue",
+  "Transport Fee Issue",
+  "Additional Fee Issue",
+  "Other",
+] as const;
+
+export const FEE_CONCERN_STATUSES = [
+  "Pending",
+  "Under Review",
+  "Resolved",
+  "Rejected",
+] as const;
+
+export type FeeConcernCategory = (typeof FEE_CONCERN_CATEGORIES)[number];
+export type FeeConcernStatus = (typeof FEE_CONCERN_STATUSES)[number];
+
+export interface FeeConcernRecord {
+  id: number;
+  studentId: number;
+  idCardNumber: string | null;
+  studentName: string;
+  className: string;
+  concernCategory: FeeConcernCategory | string;
+  concernMessage: string;
+  submittedDate: string;
+  status: FeeConcernStatus | string;
+  teacherResponse: string | null;
+  respondedBy: string | null;
+  respondedAt: string | null;
+  updatedAt: string;
+}
+
+export interface FeeConcernSummary {
+  totalConcerns: number;
+  pendingConcerns: number;
+  resolvedConcerns: number;
+}
+
+export interface TeacherFeeConcernsResponse {
+  summary: FeeConcernSummary;
+  concerns: FeeConcernRecord[];
+}
+
+export interface CreateFeeConcernPayload {
+  concernCategory: string;
+  concernMessage: string;
+}
+
+export interface UpdateFeeConcernPayload {
+  status?: string;
+  teacherResponse?: string;
+}
+
+export const submitStudentFeeConcern = (data: CreateFeeConcernPayload) =>
+  apiRequest<FeeConcernRecord>("/student/concerns", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+
+export const getStudentFeeConcerns = () =>
+  apiRequest<FeeConcernRecord[]>("/student/concerns");
+
+export const getTeacherFeeConcerns = () =>
+  apiRequest<TeacherFeeConcernsResponse>("/teacher/concerns");
+
+export const updateTeacherFeeConcern = (
+  concernId: number,
+  data: UpdateFeeConcernPayload
+) =>
+  apiRequest<FeeConcernRecord>(`/teacher/concerns/${concernId}`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });

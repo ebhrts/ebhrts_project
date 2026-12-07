@@ -4,6 +4,7 @@ import com.school.fee.dto.*;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -45,10 +46,17 @@ public class FeeController {
     // Get fees of a particular student
     @GetMapping("/student/{studentId}")
     public ResponseEntity<List<StudentFeeDto>> getStudentFees(
-            @PathVariable Long studentId) {
+            @PathVariable Long studentId,
+            Authentication authentication) {
 
         return ResponseEntity.ok(
-                feeService.getStudentFees(studentId));
+                feeService.getStudentFees(studentId, authentication));
+    }
+
+    // Authenticated student's overall last payment date across Tuition, Transport & Additional Fees
+    @GetMapping("/student/me/payment-dates")
+    public ResponseEntity<StudentLastPaymentDateDto> getMyLastPaymentDate(Authentication authentication) {
+        return ResponseEntity.ok(feeService.getMyLastPaymentDate(authentication));
     }
 
     // Update fee details
@@ -74,10 +82,11 @@ public class FeeController {
     // Get payment history
     @GetMapping("/{feeId}/payments")
     public ResponseEntity<List<PaymentResponseDto>> getPaymentHistory(
-            @PathVariable Long feeId) {
+            @PathVariable Long feeId,
+            Authentication authentication) {
 
         return ResponseEntity.ok(
-                feeService.getPaymentHistory(feeId));
+                feeService.getPaymentHistory(feeId, authentication));
     }
 
     // Get pending fees
@@ -102,9 +111,10 @@ public class FeeController {
     // Teacher Fee Management: create or update student fee record using any identifier
     @PutMapping("/teacher/update")
     public ResponseEntity<TeacherStudentFeeDto> updateTeacherStudentFee(
-            @RequestBody TeacherUpdateFeeRequest request) {
+            @RequestBody TeacherUpdateFeeRequest request,
+            Authentication authentication) {
 
         return ResponseEntity.ok(
-                feeService.updateTeacherStudentFee(request));
+                feeService.updateTeacherStudentFee(request, authentication));
     }
 }

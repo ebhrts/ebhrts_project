@@ -20,3 +20,13 @@ databaseChangeLog:
       file: db/changelog/changes/009-create-student-personal-diary.sql
   - include:
       file: db/changelog/changes/009-attendance-concerns-and-audit.sql
+  - include:
+      file: db/changelog/changes/010-ensure-fees-transport-fee.sql
+  - include:
+      file: db/changelog/changes/011-create-additional-fees.sql
+  - include:
+      file: db/changelog/changes/012-create-fee-concerns.sql
+  - include:
+      file: db/changelog/changes/013-add-fee-payment-timestamp.sql
+  - include:
+      file: db/changelog/changes/014-enhance-fee-payments-cash-audit.sql

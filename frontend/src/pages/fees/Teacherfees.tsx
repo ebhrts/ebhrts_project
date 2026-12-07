@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Student } from "../../types/fees";
 import {
   getTeacherStudentFees,
   updateTeacherStudentFee,
   type TeacherStudentFeeRecord,
 } from "../../services/fees";
+import AdditionalFeesTab from "./AdditionalFeesTab";
+import TeacherFeeConcernsTab from "./TeacherFeeConcernsTab";
 import "./fees.css";
 
 const formatCurrency = (amount: number) =>
@@ -15,6 +17,15 @@ const formatCurrency = (amount: number) =>
   }).format(amount);
 
 const getTermFee = (student: Student) => student.totalFee / 4;
+
+const getBaseAnnualFee = (student: Student) => {
+  const tuition = Number(student.tuitionFee || 0);
+  const transport = Number(student.transportFee || 0);
+  const total = Number(student.totalFee || 0);
+  if (tuition > 0) return tuition;
+  if (total > transport) return Number((total - transport).toFixed(2));
+  return 0;
+};
 
 const getTermPaid = (student: Student, term: number) =>
   student.termPayments[term - 1] || 0;
@@ -53,6 +64,7 @@ function mapRecordToStudent(record: TeacherStudentFeeRecord): Student {
     pendingAmount: Number(record.pendingAmount || 0),
     name: record.studentName || "",
     className: record.className || "",
+    eventName: (record.eventName || "").trim(),
     totalFee: Number(record.totalFee || 0),
     termPayments: [
       Number(record.term1Paid || 0),
@@ -110,6 +122,9 @@ function isSameStudentRecord(a: Student, b: Student): boolean {
 }
 
 export default function TeacherFees() {
+  const [activeTab, setActiveTab] = useState<
+    "tuition" | "additional" | "concerns"
+  >("tuition");
   const [students, setStudents] = useState<Student[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -117,17 +132,21 @@ export default function TeacherFees() {
   // Section 1: Update Student Fee single search input & form state
   const [studentId, setStudentId] = useState("");
   const [annualFee, setAnnualFee] = useState("");
+  const [transportFee, setTransportFee] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [searchingStudent, setSearchingStudent] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [updatingFee, setUpdatingFee] = useState(false);
+  const paymentRequestIdRef = useRef<string | null>(null);
 
   // Section 2: Global filters
   const [selectedClass, setSelectedClass] = useState("All Classes");
   const [selectedTerm, setSelectedTerm] = useState("1");
   const [selectedStatus, setSelectedStatus] = useState("All Statuses");
+  const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
 
   // Section 3: Total All Students single search bar
   const [search, setSearch] = useState("");
@@ -192,6 +211,7 @@ export default function TeacherFees() {
 
     setSearchingStudent(true);
     setSearchError("");
+    setSuccessMessage("");
     try {
       const records = await getTeacherStudentFees({
         query: trimmedIdentifier,
@@ -206,7 +226,8 @@ export default function TeacherFees() {
       );
       setSelectedStudent(mapped);
       setIsEditMode(false);
-      setAnnualFee(String(mapped.totalFee));
+      setAnnualFee(mapped.feeId != null ? String(getBaseAnnualFee(mapped)) : "");
+      setTransportFee(String(mapped.transportFee ?? 0));
       setAmountPaid("");
     } catch (error) {
       setSelectedStudent(null);
@@ -223,66 +244,131 @@ export default function TeacherFees() {
   const handleClearSearchForm = () => {
     setStudentId("");
     setAnnualFee("");
+    setTransportFee("");
     setAmountPaid("");
     setSelectedStudent(null);
     setIsEditMode(false);
     setSearchError("");
+    setSuccessMessage("");
+    paymentRequestIdRef.current = null;
   };
 
   const handleUpdateFee = async () => {
+    if (updatingFee) {
+      return;
+    }
     const trimmedIdentifier = studentId.trim();
     const hasAnnualFee = annualFee.trim() !== "";
-    const fee = hasAnnualFee ? Number(annualFee) : undefined;
-    const paid = Number(amountPaid);
+    const hasTransportFee = transportFee.trim() !== "";
+    const hasAmountPaid = amountPaid.trim() !== "";
+    const tuition = hasAnnualFee ? Number(annualFee) : undefined;
+    const parsedTransport = hasTransportFee ? Number(transportFee) : undefined;
+    const paid = hasAmountPaid ? Number(amountPaid) : 0;
+
+    setSuccessMessage("");
+
+    if (!trimmedIdentifier) {
+      const msg = "Please enter Student ID, Admission ID, or ID Card Number.";
+      setSearchError(msg);
+      alert(msg);
+      return;
+    }
+
+    if (isEditMode && (!hasAnnualFee || !hasAmountPaid || !hasTransportFee)) {
+      const msg =
+        "Please enter Student ID / Admission ID / ID Card Number, Total Annual Fee, Transport Fee (0 if none), and Total Amount Paid.";
+      setSearchError(msg);
+      alert(msg);
+      return;
+    }
+
+    if (!isEditMode && !hasAmountPaid && !hasAnnualFee && !hasTransportFee) {
+      const msg =
+        "Please enter Student ID / Admission ID / ID Card Number and the fee or Paid Fee amount to update.";
+      setSearchError(msg);
+      alert(msg);
+      return;
+    }
 
     if (
-      !trimmedIdentifier ||
-      amountPaid.trim() === "" ||
-      (isEditMode && !hasAnnualFee)
+      parsedTransport !== undefined &&
+      (parsedTransport < 0 || Number.isNaN(parsedTransport))
     ) {
-      alert(
-        isEditMode
-          ? "Please enter Student ID / Admission ID / ID Card Number, Total Fee, and Total Amount Paid."
-          : "Please enter Student ID / Admission ID / ID Card Number and the Paid Fee amount to add."
-      );
+      const msg = "Transport fee cannot be negative.";
+      setSearchError(msg);
+      alert(msg);
       return;
     }
 
     if (
       paid < 0 ||
       Number.isNaN(paid) ||
-      (fee !== undefined && (fee < 0 || Number.isNaN(fee)))
+      (tuition !== undefined && (tuition < 0 || Number.isNaN(tuition)))
     ) {
-      alert("Please enter valid fee amounts.");
+      const msg = "Please enter valid non-negative fee amounts.";
+      setSearchError(msg);
+      alert(msg);
       return;
     }
 
+    const effectiveTuition =
+      tuition !== undefined
+        ? tuition
+        : selectedStudent != null
+          ? getBaseAnnualFee(selectedStudent)
+          : undefined;
+    const effectiveTransport =
+      parsedTransport !== undefined
+        ? parsedTransport
+        : selectedStudent != null
+          ? Number(selectedStudent.transportFee || 0)
+          : 0;
+    const effectiveTotalFee =
+      effectiveTuition !== undefined
+        ? effectiveTuition + effectiveTransport
+        : undefined;
+
     if (isEditMode) {
-      if (fee !== undefined && paid > fee) {
-        alert("Total amount paid cannot exceed the total annual fee.");
+      if (effectiveTotalFee !== undefined && paid > effectiveTotalFee) {
+        const msg = "Total amount paid cannot exceed the total payable fee.";
+        setSearchError(msg);
+        alert(msg);
         return;
       }
     } else if (selectedStudent != null) {
-      if (selectedStudent.feeId == null && fee === undefined) {
-        alert("Please enter Total Annual Fee for this student.");
+      if (selectedStudent.feeId == null && tuition === undefined) {
+        const msg = "Please enter Total Annual Fee for this student.";
+        setSearchError(msg);
+        alert(msg);
         return;
       }
       const existingPaid = selectedStudent.termPayments.reduce(
         (sum, payment) => sum + payment,
         0
       );
-      const effectiveTotalFee =
-        fee !== undefined ? fee : selectedStudent.totalFee;
-      if (existingPaid + paid > effectiveTotalFee) {
-        alert(
-          `Added paid fee (${formatCurrency(paid)}) plus existing paid (${formatCurrency(existingPaid)}) cannot exceed Total Annual Fee (${formatCurrency(effectiveTotalFee)}).`
-        );
+      if (
+        effectiveTotalFee !== undefined &&
+        existingPaid + paid > effectiveTotalFee
+      ) {
+        const msg = `Added paid fee (${formatCurrency(paid)}) plus existing paid (${formatCurrency(existingPaid)}) cannot exceed Total Payable Fee (${formatCurrency(effectiveTotalFee)}).`;
+        setSearchError(msg);
+        alert(msg);
         return;
       }
     }
 
     setUpdatingFee(true);
     setSearchError("");
+    const paymentRequestId =
+      paid > 0
+        ? (paymentRequestIdRef.current ??
+          (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`))
+        : undefined;
+    if (paymentRequestId) {
+      paymentRequestIdRef.current = paymentRequestId;
+    }
     try {
       const updatePayload =
         selectedStudent != null
@@ -301,18 +387,23 @@ export default function TeacherFees() {
                 selectedStudent.admissionId == null
                   ? selectedStudent.idCardNumber
                   : undefined,
-              totalFee: fee,
+              tuitionFee: tuition,
+              transportFee: parsedTransport,
               amountPaid: paid,
               addToPaid: !isEditMode,
+              paymentRequestId,
             }
           : {
               query: trimmedIdentifier,
-              totalFee: fee,
+              tuitionFee: tuition,
+              transportFee: parsedTransport,
               amountPaid: paid,
               addToPaid: !isEditMode,
+              paymentRequestId,
             };
 
       const updatedRecord = await updateTeacherStudentFee(updatePayload);
+      paymentRequestIdRef.current = null;
       const updatedStudent = mapRecordToStudent(updatedRecord);
       setSelectedStudent(updatedStudent);
 
@@ -358,14 +449,17 @@ export default function TeacherFees() {
           });
       }
 
-      alert(
-        isEditMode
-          ? "Fee record updated successfully!"
-          : "Paid fee added successfully!"
-      );
+      const successMsg = isEditMode
+        ? "Fee record updated successfully!"
+        : hasAmountPaid && paid > 0
+          ? "Fee record and paid fee updated successfully!"
+          : "Fee record updated successfully!";
+      setSuccessMessage(successMsg);
+      alert(successMsg);
 
       setStudentId("");
       setAnnualFee("");
+      setTransportFee("");
       setAmountPaid("");
       setIsEditMode(false);
     } catch (error) {
@@ -424,51 +518,80 @@ export default function TeacherFees() {
     const term = Number(selectedTerm);
     const searchText = search.toLowerCase().trim();
 
-    return activeTableSource.filter((student) => {
-      const normalizedStudentClass = (student.className || "").replace(/\D+/g, "");
-      const classMatch =
-        selectedClass === "All Classes" ||
-        student.className === selectedClass ||
-        (normalizedStudentClass !== "" && normalizedStudentClass === selectedClass);
+    return activeTableSource
+      .filter((student) => {
+        const normalizedStudentClass = (student.className || "").replace(/\D+/g, "");
+        const classMatch =
+          selectedClass === "All Classes" ||
+          student.className === selectedClass ||
+          (normalizedStudentClass !== "" && normalizedStudentClass === selectedClass);
 
-      const status = getStatus(student, term);
+        const status = getStatus(student, term);
 
-      const statusMatch =
-        selectedStatus === "All Statuses" ||
-        status === selectedStatus;
+        const statusMatch =
+          selectedStatus === "All Statuses" ||
+          status === selectedStatus;
 
-      const studentIdStr =
-        student.studentId != null
-          ? String(student.studentId).toLowerCase()
-          : "";
-      const admissionIdStr =
-        student.admissionId != null
-          ? String(student.admissionId).toLowerCase()
-          : "";
-      const admissionNumberStr = (student.admissionNumber || "").toLowerCase();
-      const idCardStr = (student.idCardNumber || "").toLowerCase();
+        const studentIdStr =
+          student.studentId != null
+            ? String(student.studentId).toLowerCase()
+            : "";
+        const admissionIdStr =
+          student.admissionId != null
+            ? String(student.admissionId).toLowerCase()
+            : "";
+        const admissionNumberStr = (student.admissionNumber || "").toLowerCase();
+        const idCardStr = (student.idCardNumber || "").toLowerCase();
 
-      const searchMatch =
-        !searchText ||
-        studentIdStr === searchText ||
-        admissionIdStr === searchText ||
-        admissionNumberStr === searchText ||
-        idCardStr === searchText;
+        const searchMatch =
+          !searchText ||
+          studentIdStr === searchText ||
+          admissionIdStr === searchText ||
+          admissionNumberStr === searchText ||
+          idCardStr === searchText;
 
-      return classMatch && statusMatch && searchMatch;
-    });
-  }, [activeTableSource, selectedClass, selectedTerm, selectedStatus, search]);
+        return classMatch && statusMatch && searchMatch;
+      })
+      .sort((a, b) => {
+        const feeA = Number(a.totalFee || 0);
+        const feeB = Number(b.totalFee || 0);
+        return sortOrder === "asc" ? feeA - feeB : feeB - feeA;
+      });
+  }, [activeTableSource, selectedClass, selectedTerm, selectedStatus, search, sortOrder]);
 
   const clearFilters = () => {
     setSelectedClass("All Classes");
     setSelectedTerm("1");
     setSelectedStatus("All Statuses");
+    setSortOrder("desc");
     setSearch("");
     setTableSearchResults(null);
     void loadAllStudents();
   };
 
   const termNumber = Number(selectedTerm);
+
+  const previewAnnualFee = Math.max(
+    Number(
+      annualFee.trim() !== ""
+        ? annualFee
+        : selectedStudent
+          ? getBaseAnnualFee(selectedStudent)
+          : 0
+    ) || 0,
+    0
+  );
+  const previewTransportFee = Math.max(
+    Number(
+      transportFee.trim() !== ""
+        ? transportFee
+        : selectedStudent
+          ? selectedStudent.transportFee ?? 0
+          : 0
+    ) || 0,
+    0
+  );
+  const previewTotalPayable = previewAnnualFee + previewTransportFee;
 
   return (
     <div className="teacher-fees-page">
@@ -486,7 +609,46 @@ export default function TeacherFees() {
         </div>
       </header>
 
-      {/* UPDATE STUDENT FEE */}
+      {/* THREE-TAB NAVIGATION */}
+      <div
+        className="teacher-fees-tabs"
+        role="tablist"
+        aria-label="Fee Management Tabs"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "tuition"}
+          className={`teacher-fees-tab ${activeTab === "tuition" ? "active" : ""}`}
+          onClick={() => setActiveTab("tuition")}
+        >
+          Tuition &amp; Transport Fees
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "additional"}
+          className={`teacher-fees-tab ${activeTab === "additional" ? "active" : ""}`}
+          onClick={() => setActiveTab("additional")}
+        >
+          Additional Fees
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "concerns"}
+          className={`teacher-fees-tab ${activeTab === "concerns" ? "active" : ""}`}
+          onClick={() => setActiveTab("concerns")}
+        >
+          Fee Concerns
+        </button>
+      </div>
+
+      {activeTab === "tuition" ? (
+        <>
+          {/* UPDATE STUDENT FEE */}
       <section className="teacher-fees-section">
         <div
           style={{
@@ -531,9 +693,11 @@ export default function TeacherFees() {
                   if (isEditMode) {
                     setIsEditMode(false);
                     setAnnualFee("");
+                    setTransportFee("");
                     setAmountPaid("");
                   }
                   setSearchError("");
+                  setSuccessMessage("");
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
@@ -565,6 +729,10 @@ export default function TeacherFees() {
 
         {searchError && (
           <div className="teacher-fees-alert error">{searchError}</div>
+        )}
+
+        {successMessage && (
+          <div className="teacher-fees-alert success">{successMessage}</div>
         )}
 
         {selectedStudent && (
@@ -611,6 +779,18 @@ export default function TeacherFees() {
                 <strong>{selectedStudent.className || "—"}</strong>
               </div>
               <div>
+                <span>Tuition Fee</span>
+                <strong>
+                  {formatCurrency(getBaseAnnualFee(selectedStudent))}
+                </strong>
+              </div>
+              <div>
+                <span>Transport Fee</span>
+                <strong>
+                  {formatCurrency(selectedStudent.transportFee ?? 0)}
+                </strong>
+              </div>
+              <div>
                 <span>Total Annual Fee</span>
                 <strong>{formatCurrency(selectedStudent.totalFee)}</strong>
               </div>
@@ -653,23 +833,25 @@ export default function TeacherFees() {
           </div>
         )}
 
-        <div className="teacher-fees-form">
+        <div className="teacher-fees-form teacher-fees-form-three">
           <div className="teacher-fees-field">
-            <label>Total Annual Fee (₹)</label>
+            <label htmlFor="update-annual-fee">Total Annual Fee (₹)</label>
             <input
+              id="update-annual-fee"
               type="number"
               min="0"
-              placeholder="Enter total fee"
+              placeholder="Enter annual tuition fee"
               value={annualFee}
               onChange={(e) => setAnnualFee(e.target.value)}
             />
           </div>
 
           <div className="teacher-fees-field">
-            <label>
+            <label htmlFor="update-paid-fee">
               {isEditMode ? "Total Amount Paid (₹)" : "Add Paid Fee (₹)"}
             </label>
             <input
+              id="update-paid-fee"
               type="number"
               min="0"
               placeholder={
@@ -681,7 +863,37 @@ export default function TeacherFees() {
               onChange={(e) => setAmountPaid(e.target.value)}
             />
           </div>
+
+          <div className="teacher-fees-field">
+            <label htmlFor="update-transport-fee">Transport Fee (₹)</label>
+            <input
+              id="update-transport-fee"
+              type="number"
+              min="0"
+              placeholder="Enter transport fee (0 if none)"
+              value={transportFee}
+              onChange={(e) => setTransportFee(e.target.value)}
+            />
+          </div>
         </div>
+
+        {(annualFee.trim() !== "" || transportFee.trim() !== "") && (
+          <div className="teacher-fees-calc-summary">
+            <span>
+              Annual Fee: <strong>{formatCurrency(previewAnnualFee)}</strong>
+            </span>
+            <span>+</span>
+            <span>
+              Transport Fee:{" "}
+              <strong>{formatCurrency(previewTransportFee)}</strong>
+            </span>
+            <span>=</span>
+            <span>
+              Total Payable:{" "}
+              <strong>{formatCurrency(previewTotalPayable)}</strong>
+            </span>
+          </div>
+        )}
 
         <button
           className="teacher-fees-primary-btn"
@@ -704,7 +916,7 @@ export default function TeacherFees() {
           Filter students by Class, Term and Payment Status.
         </p>
 
-        <div className="teacher-fees-filter-grid">
+        <div className="teacher-fees-filter-grid teacher-fees-filter-grid-four">
           <div className="teacher-fees-field">
             <label>Select Class</label>
             <select
@@ -743,6 +955,20 @@ export default function TeacherFees() {
               <option value="Fully Paid">Fully Paid</option>
               <option value="Partially Paid">Partially Paid</option>
               <option value="Not Paid">Not Paid</option>
+            </select>
+          </div>
+
+          <div className="teacher-fees-field">
+            <label htmlFor="sort-annual-fee">Sort by Total Annual Fee</label>
+            <select
+              id="sort-annual-fee"
+              value={sortOrder}
+              onChange={(e) =>
+                setSortOrder(e.target.value as "desc" | "asc")
+              }
+            >
+              <option value="desc">Highest to Lowest</option>
+              <option value="asc">Lowest to Highest</option>
             </select>
           </div>
         </div>
@@ -813,8 +1039,10 @@ export default function TeacherFees() {
                 <th>Student ID</th>
                 <th>Student Name</th>
                 <th>Class</th>
+                <th>Event</th>
                 <th>Total Annual Fee</th>
                 <th>Term Fee</th>
+                <th>Transport Fee</th>
                 <th>Paid</th>
                 <th>Due</th>
                 <th>Fee Status</th>
@@ -840,10 +1068,14 @@ export default function TeacherFees() {
                     {/* NEW: CLASS */}
                     <td>{student.className || "—"}</td>
 
+                    <td>{student.eventName ? student.eventName : "-"}</td>
+
                     {/* NEW: TOTAL ANNUAL FEE */}
                     <td>{formatCurrency(student.totalFee)}</td>
 
                     <td>{formatCurrency(termFee)}</td>
+
+                    <td>{formatCurrency(student.transportFee ?? 0)}</td>
 
                     <td className="teacher-fees-paid">
                       {formatCurrency(termPaid)}
@@ -874,6 +1106,7 @@ export default function TeacherFees() {
                           setIsEditMode(true);
                           setSelectedStudent(student);
                           setSearchError("");
+                          setSuccessMessage("");
                           setStudentId(
                             student.studentId != null
                               ? String(student.studentId)
@@ -881,7 +1114,8 @@ export default function TeacherFees() {
                                 ? String(student.admissionId)
                                 : student.idCardNumber || ""
                           );
-                          setAnnualFee(String(student.totalFee));
+                          setAnnualFee(String(getBaseAnnualFee(student)));
+                          setTransportFee(String(student.transportFee ?? 0));
                           setAmountPaid(
                             String(
                               student.termPayments.reduce(
@@ -901,7 +1135,7 @@ export default function TeacherFees() {
 
               {filteredStudents.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="teacher-fees-empty">
+                  <td colSpan={11} className="teacher-fees-empty">
                     {loadingStudents
                       ? "Loading student fee records..."
                       : loadError
@@ -918,6 +1152,16 @@ export default function TeacherFees() {
           </table>
         </div>
       </section>
+        </>
+      ) : activeTab === "additional" ? (
+        <AdditionalFeesTab
+          onFeeUpdated={() => {
+            void loadAllStudents();
+          }}
+        />
+      ) : (
+        <TeacherFeeConcernsTab />
+      )}
     </div>
   );
 }

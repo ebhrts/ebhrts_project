@@ -2,12 +2,20 @@ package com.school.fee;
 
 import com.school.common.exception.ResourceNotFoundException;
 import com.school.fee.dto.*;
+import com.school.student.Student;
+import com.school.student.StudentRepository;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -15,12 +23,19 @@ import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class FeeService {
+
+    private static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
 
     private static final String UNIFIED_STUDENT_FEE_CTE = """
             WITH latest_fees AS (
@@ -38,37 +53,55 @@ public class FeeService {
                 FROM fees
                 ORDER BY student_id, id DESC
             ),
+            distinct_student_events AS (
+                SELECT DISTINCT
+                    af.student_id,
+                    TRIM(af.fee_name)::TEXT AS event_name
+                FROM additional_fees af
+                WHERE af.fee_name IS NOT NULL
+                  AND TRIM(af.fee_name) <> ''
+            ),
+            student_events AS (
+                SELECT
+                    dse.student_id,
+                    NULLIF(STRING_AGG(dse.event_name, ', ' ORDER BY dse.event_name), '')::TEXT AS event_name
+                FROM distinct_student_events dse
+                GROUP BY dse.student_id
+            ),
             unified_students AS (
                 SELECT
-                    s.id AS student_id,
-                    COALESCE(s.admission_id, a.id) AS admission_id,
-                    COALESCE(NULLIF(TRIM(s.id_card_number), ''), a.id_card_number) AS id_card_number,
-                    TRIM(COALESCE(s.first_name, a.first_name, '') || ' ' || COALESCE(s.last_name, a.last_name, '')) AS student_name,
-                    COALESCE(NULLIF(TRIM(s.class), ''), a.class, '') AS class_name,
-                    lf.fee_id,
-                    lf.academic_year,
-                    COALESCE(lf.tuition_fee, 0) AS tuition_fee,
-                    COALESCE(lf.transport_fee, 0) AS transport_fee,
-                    COALESCE(lf.total_fee, 0) AS total_fee,
-                    COALESCE(lf.term_1_paid, 0) AS term_1_paid,
-                    COALESCE(lf.term_2_paid, 0) AS term_2_paid,
-                    COALESCE(lf.term_3_paid, 0) AS term_3_paid,
-                    COALESCE(lf.term_4_paid, 0) AS term_4_paid
+                    s.id::BIGINT AS student_id,
+                    COALESCE(s.admission_id, a.id)::BIGINT AS admission_id,
+                    COALESCE(NULLIF(TRIM(s.id_card_number), ''), a.id_card_number)::VARCHAR AS id_card_number,
+                    TRIM(COALESCE(s.first_name, a.first_name, '') || ' ' || COALESCE(s.last_name, a.last_name, ''))::TEXT AS student_name,
+                    COALESCE(NULLIF(TRIM(s.class), ''), a.class, '')::VARCHAR AS class_name,
+                    lf.fee_id::BIGINT AS fee_id,
+                    lf.academic_year::VARCHAR AS academic_year,
+                    COALESCE(lf.tuition_fee, 0)::NUMERIC(12,2) AS tuition_fee,
+                    COALESCE(lf.transport_fee, 0)::NUMERIC(12,2) AS transport_fee,
+                    COALESCE(lf.total_fee, 0)::NUMERIC(12,2) AS total_fee,
+                    COALESCE(lf.term_1_paid, 0)::NUMERIC(12,2) AS term_1_paid,
+                    COALESCE(lf.term_2_paid, 0)::NUMERIC(12,2) AS term_2_paid,
+                    COALESCE(lf.term_3_paid, 0)::NUMERIC(12,2) AS term_3_paid,
+                    COALESCE(lf.term_4_paid, 0)::NUMERIC(12,2) AS term_4_paid,
+                    se.event_name::TEXT AS event_name
                 FROM students s
                 LEFT JOIN admissions a
                     ON s.admission_id = a.id
                     OR (s.admission_id IS NULL AND s.id_card_number IS NOT NULL AND LOWER(TRIM(s.id_card_number)) = LOWER(TRIM(a.id_card_number)))
                 LEFT JOIN latest_fees lf
                     ON lf.student_id = s.id
+                LEFT JOIN student_events se
+                    ON se.student_id = s.id
 
                 UNION ALL
 
                 SELECT
                     NULL::BIGINT AS student_id,
-                    a.id AS admission_id,
-                    a.id_card_number AS id_card_number,
-                    TRIM(COALESCE(a.first_name, '') || ' ' || COALESCE(a.last_name, '')) AS student_name,
-                    COALESCE(a.class, '') AS class_name,
+                    a.id::BIGINT AS admission_id,
+                    a.id_card_number::VARCHAR AS id_card_number,
+                    TRIM(COALESCE(a.first_name, '') || ' ' || COALESCE(a.last_name, ''))::TEXT AS student_name,
+                    COALESCE(a.class, '')::VARCHAR AS class_name,
                     NULL::BIGINT AS fee_id,
                     NULL::VARCHAR AS academic_year,
                     0::NUMERIC(12,2) AS tuition_fee,
@@ -77,7 +110,8 @@ public class FeeService {
                     0::NUMERIC(12,2) AS term_1_paid,
                     0::NUMERIC(12,2) AS term_2_paid,
                     0::NUMERIC(12,2) AS term_3_paid,
-                    0::NUMERIC(12,2) AS term_4_paid
+                    0::NUMERIC(12,2) AS term_4_paid,
+                    NULL::TEXT AS event_name
                 FROM admissions a
                 WHERE NOT EXISTS (
                     SELECT 1 FROM students s
@@ -90,25 +124,89 @@ public class FeeService {
     private final FeeRepository feeRepository;
     private final FeePaymentRepository paymentRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final AdditionalFeePaymentRepository additionalFeePaymentRepository;
+    private final StudentRepository studentRepository;
+    private final PlatformTransactionManager transactionManager;
+    private volatile boolean paidAtColumnEnsured;
 
     public FeeService(
             FeeRepository feeRepository,
             FeePaymentRepository paymentRepository) {
-        this(feeRepository, paymentRepository, null);
+        this(feeRepository, paymentRepository, null, null, null, null);
+    }
+
+    public FeeService(
+            FeeRepository feeRepository,
+            FeePaymentRepository paymentRepository,
+            JdbcTemplate jdbcTemplate) {
+        this(feeRepository, paymentRepository, jdbcTemplate, null, null, null);
+    }
+
+    public FeeService(
+            FeeRepository feeRepository,
+            FeePaymentRepository paymentRepository,
+            JdbcTemplate jdbcTemplate,
+            AdditionalFeePaymentRepository additionalFeePaymentRepository,
+            StudentRepository studentRepository) {
+        this(feeRepository, paymentRepository, jdbcTemplate, additionalFeePaymentRepository, studentRepository, null);
     }
 
     @Autowired
     public FeeService(
             FeeRepository feeRepository,
             FeePaymentRepository paymentRepository,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            AdditionalFeePaymentRepository additionalFeePaymentRepository,
+            StudentRepository studentRepository,
+            PlatformTransactionManager transactionManager) {
         this.feeRepository = feeRepository;
         this.paymentRepository = paymentRepository;
         this.jdbcTemplate = jdbcTemplate;
+        this.additionalFeePaymentRepository = additionalFeePaymentRepository;
+        this.studentRepository = studentRepository;
+        this.transactionManager = transactionManager;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+        ensurePaidAtColumnExists();
+    }
+
+    private void ensurePaidAtColumnExists() {
+        if (paidAtColumnEnsured || jdbcTemplate == null || transactionManager == null) {
+            return;
+        }
+        synchronized (this) {
+            if (paidAtColumnEnsured) {
+                return;
+            }
+            TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+            txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            txTemplate.setReadOnly(false);
+            txTemplate.executeWithoutResult(status -> {
+                jdbcTemplate.execute("ALTER TABLE fee_payments ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP");
+                jdbcTemplate.execute("ALTER TABLE fee_payments ADD COLUMN IF NOT EXISTS recorded_by VARCHAR(120)");
+                jdbcTemplate.execute("ALTER TABLE fee_payments ADD COLUMN IF NOT EXISTS request_id VARCHAR(100)");
+                jdbcTemplate.execute("ALTER TABLE fee_payments ADD COLUMN IF NOT EXISTS payment_status VARCHAR(30) DEFAULT 'Success'");
+                jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_fee_payments_request_id ON fee_payments (request_id)");
+            });
+            paidAtColumnEnsured = true;
+        }
     }
 
     private BigDecimal zero(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private BigDecimal resolveEffectiveTuition(
+            BigDecimal rawTuition,
+            BigDecimal transportFee,
+            BigDecimal totalFee) {
+        BigDecimal tuition = zero(rawTuition);
+        if (tuition.compareTo(BigDecimal.ZERO) == 0 && totalFee.compareTo(transportFee) > 0) {
+            return totalFee.subtract(transportFee);
+        }
+        return tuition;
     }
 
     private BigDecimal calculatePaid(Fee fee) {
@@ -124,23 +222,196 @@ public class FeeService {
         BigDecimal term3 = zero(fee.getTerm3Paid());
         BigDecimal term4 = zero(fee.getTerm4Paid());
         BigDecimal paid = term1.add(term2).add(term3).add(term4);
+        BigDecimal transport = zero(fee.getTransportFee());
         BigDecimal total = zero(fee.getTotalFee());
+        BigDecimal tuition = resolveEffectiveTuition(fee.getTuitionFee(), transport, total);
         BigDecimal pending = total.subtract(paid);
+
+        List<FeePayment> sortedPayments = loadSortedSuccessfulFeePayments(fee.getId());
+        Map<Integer, LocalDate> termDates = new HashMap<>();
+        Map<Integer, LocalDateTime> termDateTimes = new HashMap<>();
+        Map<Integer, List<PaymentResponseDto>> termPaymentsMap = new HashMap<>();
+        for (int term = 1; term <= 4; term++) {
+            termPaymentsMap.put(term, new ArrayList<>());
+        }
+        for (FeePayment payment : sortedPayments) {
+            int termNum = payment.getTermNumber();
+            if (termNum < 1 || termNum > 4) {
+                continue;
+            }
+            termPaymentsMap.get(termNum).add(toPaymentDto(payment));
+            termDates.merge(
+                    termNum,
+                    payment.getPaymentDate(),
+                    (existing, candidate) -> candidate.isAfter(existing) ? candidate : existing
+            );
+            if (payment.getPaidAt() != null) {
+                termDateTimes.merge(
+                        termNum,
+                        payment.getPaidAt(),
+                        (existing, candidate) -> candidate.isAfter(existing) ? candidate : existing
+                );
+            }
+        }
+
+        LocalDateTime overallLastPaymentDateTime = fee.getStudentId() != null
+                ? getStudentOverallLastPaymentDateTime(fee.getStudentId())
+                : null;
+        LocalDate overallLastPaymentDate = overallLastPaymentDateTime != null
+                ? overallLastPaymentDateTime.toLocalDate()
+                : (fee.getStudentId() != null ? getStudentOverallLastPaymentDate(fee.getStudentId()) : null);
 
         return new StudentFeeDto(
                 fee.getId(),
                 fee.getStudentId(),
                 fee.getAcademicYear(),
-                zero(fee.getTuitionFee()),
-                zero(fee.getTransportFee()),
+                tuition,
+                transport,
                 total,
                 term1,
                 term2,
                 term3,
                 term4,
                 paid,
-                pending
+                pending,
+                termDates.get(1),
+                termDates.get(2),
+                termDates.get(3),
+                termDates.get(4),
+                overallLastPaymentDate,
+                termDateTimes.get(1),
+                termDateTimes.get(2),
+                termDateTimes.get(3),
+                termDateTimes.get(4),
+                overallLastPaymentDateTime,
+                List.copyOf(termPaymentsMap.get(1)),
+                List.copyOf(termPaymentsMap.get(2)),
+                List.copyOf(termPaymentsMap.get(3)),
+                List.copyOf(termPaymentsMap.get(4))
         );
+    }
+
+    private List<FeePayment> loadSortedSuccessfulFeePayments(Long feeId) {
+        if (feeId == null || paymentRepository == null) {
+            return List.of();
+        }
+        ensurePaidAtColumnExists();
+        List<FeePayment> rawPayments = paymentRepository.findByFee_IdOrderByPaymentDateDescIdDesc(feeId);
+        if (rawPayments == null || rawPayments.isEmpty()) {
+            rawPayments = paymentRepository.findByFee_Id(feeId);
+        }
+        if (rawPayments == null || rawPayments.isEmpty()) {
+            return List.of();
+        }
+        return rawPayments.stream()
+                .filter(p -> p != null
+                        && p.getTermNumber() != null
+                        && p.getPaymentDate() != null
+                        && p.getAmount() != null
+                        && p.getAmount().compareTo(BigDecimal.ZERO) > 0
+                        && isSuccessfulPaymentStatus(p.getPaymentStatus()))
+                .sorted(Comparator
+                        .comparing(FeeService::resolvePaymentTimestampForSort, Comparator.reverseOrder())
+                        .thenComparing(FeePayment::getId, Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+    }
+
+    private static boolean isSuccessfulPaymentStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return true;
+        }
+        String normalized = status.trim().toUpperCase();
+        return !"FAILED".equals(normalized)
+                && !"FAIL".equals(normalized)
+                && !"PENDING".equals(normalized)
+                && !"CANCELLED".equals(normalized);
+    }
+
+    private static LocalDateTime resolvePaymentTimestampForSort(FeePayment payment) {
+        if (payment.getPaidAt() != null) {
+            return payment.getPaidAt();
+        }
+        return payment.getPaymentDate().atStartOfDay();
+    }
+
+    @Transactional(readOnly = true)
+    public LocalDate getStudentOverallLastPaymentDate(Long studentId) {
+        if (studentId == null) {
+            return null;
+        }
+        ensurePaidAtColumnExists();
+        LocalDate latest = null;
+        if (paymentRepository != null) {
+            Optional<LocalDate> feePaymentDate = paymentRepository.findLatestPaymentDateByStudentId(studentId);
+            if (feePaymentDate != null && feePaymentDate.isPresent()) {
+                latest = feePaymentDate.get();
+            }
+        }
+        if (additionalFeePaymentRepository != null) {
+            Optional<LocalDate> additionalDate = additionalFeePaymentRepository
+                    .findLatestPaymentDateByStudentId(studentId)
+                    .map(LocalDateTime::toLocalDate);
+            if (additionalDate != null && additionalDate.isPresent()) {
+                LocalDate candidate = additionalDate.get();
+                if (latest == null || candidate.isAfter(latest)) {
+                    latest = candidate;
+                }
+            }
+        }
+        return latest;
+    }
+
+    @Transactional(readOnly = true)
+    public LocalDateTime getStudentOverallLastPaymentDateTime(Long studentId) {
+        if (studentId == null) {
+            return null;
+        }
+        ensurePaidAtColumnExists();
+        LocalDateTime latest = null;
+        if (paymentRepository != null) {
+            Optional<LocalDateTime> paidAt = paymentRepository.findLatestPaidAtByStudentId(studentId);
+            if (paidAt != null && paidAt.isPresent()) {
+                latest = paidAt.get();
+            } else {
+                Optional<LocalDate> legacyDate = paymentRepository.findLatestPaymentDateByStudentId(studentId);
+                if (legacyDate != null && legacyDate.isPresent()) {
+                    latest = legacyDate.get().atStartOfDay();
+                }
+            }
+        }
+        if (additionalFeePaymentRepository != null) {
+            Optional<LocalDateTime> additionalDateTime = additionalFeePaymentRepository.findLatestPaymentDateByStudentId(studentId);
+            if (additionalDateTime != null && additionalDateTime.isPresent()) {
+                LocalDateTime candidate = additionalDateTime.get();
+                if (latest == null || candidate.isAfter(latest)) {
+                    latest = candidate;
+                }
+            }
+        }
+        return latest;
+    }
+
+    @Transactional(readOnly = true)
+    public StudentLastPaymentDateDto getMyLastPaymentDate(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated() || trimToNull(authentication.getName()) == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required.");
+        }
+        boolean isStudent = authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_STUDENT".equalsIgnoreCase(a.getAuthority()));
+        if (!isStudent) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only students can view their personal payment dates.");
+        }
+        if (studentRepository == null) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Student repository unavailable.");
+        }
+        String identifier = authentication.getName().trim();
+        Student student = studentRepository.findByIdCardNumber(identifier)
+                .orElseThrow(() -> new ResourceNotFoundException("Student record not found for ID: " + identifier));
+        LocalDateTime latestDateTime = getStudentOverallLastPaymentDateTime(student.getId());
+        LocalDate latestDate = latestDateTime != null
+                ? latestDateTime.toLocalDate()
+                : getStudentOverallLastPaymentDate(student.getId());
+        return new StudentLastPaymentDateDto(student.getId(), latestDate, latestDateTime);
     }
 
     @Transactional(readOnly = true)
@@ -158,6 +429,12 @@ public class FeeService {
 
     @Transactional(readOnly = true)
     public List<StudentFeeDto> getStudentFees(Long studentId) {
+        return getStudentFees(studentId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentFeeDto> getStudentFees(Long studentId, Authentication authentication) {
+        enforceStudentRecordOwnership(studentId, authentication);
         return feeRepository.findByStudentId(studentId)
                 .stream()
                 .sorted(Comparator.comparing(Fee::getId, Comparator.nullsLast(Comparator.reverseOrder())))
@@ -290,11 +567,16 @@ public class FeeService {
 
         feeRepository.save(fee);
 
+        ensurePaidAtColumnExists();
+        LocalDateTime now = LocalDateTime.now(IST_ZONE);
         FeePayment payment = new FeePayment();
         payment.setFee(fee);
         payment.setTermNumber(request.termNumber());
         payment.setAmount(request.amount());
-        payment.setPaymentMethod(request.paymentMethod());
+        payment.setPaymentDate(now.toLocalDate());
+        payment.setPaidAt(now);
+        payment.setPaymentMethod(request.paymentMethod().trim());
+        payment.setPaymentStatus("Success");
 
         FeePayment savedPayment =
                 paymentRepository.save(payment);
@@ -304,12 +586,45 @@ public class FeeService {
 
     @Transactional(readOnly = true)
     public List<PaymentResponseDto> getPaymentHistory(Long feeId) {
-        findFee(feeId);
+        return getPaymentHistory(feeId, null);
+    }
 
-        return paymentRepository.findByFee_Id(feeId)
+    @Transactional(readOnly = true)
+    public List<PaymentResponseDto> getPaymentHistory(Long feeId, Authentication authentication) {
+        Fee fee = findFee(feeId);
+        enforceStudentRecordOwnership(fee.getStudentId(), authentication);
+
+        return loadSortedSuccessfulFeePayments(feeId)
                 .stream()
                 .map(this::toPaymentDto)
                 .toList();
+    }
+
+    private void enforceStudentRecordOwnership(Long targetStudentId, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated() || studentRepository == null) {
+            return;
+        }
+        boolean isPrivileged = authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority())
+                        || "ROLE_SUPER_ADMIN".equalsIgnoreCase(a.getAuthority())
+                        || "ROLE_TEACHER".equalsIgnoreCase(a.getAuthority()));
+        if (isPrivileged) {
+            return;
+        }
+        boolean isStudent = authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_STUDENT".equalsIgnoreCase(a.getAuthority()));
+        if (!isStudent) {
+            return;
+        }
+        String identifier = trimToNull(authentication.getName());
+        if (identifier == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required.");
+        }
+        Student student = studentRepository.findByIdCardNumber(identifier)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied."));
+        if (targetStudentId == null || !targetStudentId.equals(student.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only access your own payment records.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -339,14 +654,18 @@ public class FeeService {
 
     private PaymentResponseDto toPaymentDto(
             FeePayment payment) {
-
+        String status = trimToNull(payment.getPaymentStatus());
         return new PaymentResponseDto(
                 payment.getId(),
                 payment.getFee().getId(),
                 payment.getTermNumber(),
                 payment.getAmount(),
                 payment.getPaymentDate(),
-                payment.getPaymentMethod()
+                payment.getPaymentMethod(),
+                status != null ? status : "Success",
+                null,
+                payment.getPaidAt(),
+                trimToNull(payment.getRecordedBy())
         );
     }
 
@@ -486,6 +805,13 @@ public class FeeService {
 
     @Transactional
     public TeacherStudentFeeDto updateTeacherStudentFee(TeacherUpdateFeeRequest request) {
+        return updateTeacherStudentFee(request, null);
+    }
+
+    @Transactional
+    public TeacherStudentFeeDto updateTeacherStudentFee(
+            TeacherUpdateFeeRequest request,
+            Authentication authentication) {
         if (request == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee update details are required.");
         }
@@ -494,6 +820,7 @@ public class FeeService {
         String trimmedStudentId = trimToNull(request.studentId());
         String trimmedAdmissionId = trimToNull(request.admissionId());
         String trimmedIdCardNumber = trimToNull(request.idCardNumber());
+        String paymentRequestId = trimToNull(request.paymentRequestId());
 
         if (trimmedQuery == null && trimmedStudentId == null && trimmedAdmissionId == null && trimmedIdCardNumber == null) {
             throw new ResponseStatusException(
@@ -502,11 +829,32 @@ public class FeeService {
             );
         }
 
+        ensurePaidAtColumnExists();
+        if (paymentRequestId != null && paymentRepository != null && paymentRepository.existsByRequestId(paymentRequestId)) {
+            return findTeacherStudentFee(trimmedQuery, trimmedStudentId, trimmedAdmissionId, trimmedIdCardNumber);
+        }
+
+        if (request.tuitionFee() != null && request.tuitionFee().compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tuition fee must be zero or greater.");
+        }
+
         if (request.totalFee() != null && request.totalFee().compareTo(BigDecimal.ZERO) < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Total annual fee must be zero or greater.");
         }
 
-        if (request.amountPaid() == null || request.amountPaid().compareTo(BigDecimal.ZERO) < 0) {
+        if (request.transportFee() != null && request.transportFee().compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Transport fee cannot be negative.");
+        }
+
+        boolean hasFeeFieldUpdate = request.tuitionFee() != null
+                || request.totalFee() != null
+                || request.transportFee() != null;
+        boolean allowImplicitZeroPayment = request.amountPaid() == null
+                && !Boolean.FALSE.equals(request.addToPaid())
+                && hasFeeFieldUpdate;
+
+        if (!allowImplicitZeroPayment
+                && (request.amountPaid() == null || request.amountPaid().compareTo(BigDecimal.ZERO) < 0)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Paid fee amount must be zero or greater."
@@ -532,11 +880,51 @@ public class FeeService {
                 .max(Comparator.comparing(Fee::getId))
                 .orElseGet(Fee::new);
 
+        BigDecimal existingTotal = zero(fee.getTotalFee()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal existingTransport = zero(fee.getTransportFee()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal existingTuition = resolveEffectiveTuition(
+                fee.getTuitionFee(),
+                existingTransport,
+                existingTotal
+        ).setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal newTuitionFee;
+        BigDecimal newTransportFee;
         BigDecimal totalFee;
-        if (request.totalFee() != null) {
+
+        if (request.tuitionFee() != null) {
+            newTuitionFee = request.tuitionFee().setScale(2, RoundingMode.HALF_UP);
+            newTransportFee = request.transportFee() != null
+                    ? request.transportFee().setScale(2, RoundingMode.HALF_UP)
+                    : (fee.getId() != null ? existingTransport : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            totalFee = newTuitionFee.add(newTransportFee);
+        } else if (request.totalFee() != null) {
             totalFee = request.totalFee().setScale(2, RoundingMode.HALF_UP);
+            if (request.transportFee() != null) {
+                newTransportFee = request.transportFee().setScale(2, RoundingMode.HALF_UP);
+                if (totalFee.compareTo(newTransportFee) < 0) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Total annual fee cannot be less than the transport fee."
+                    );
+                }
+                newTuitionFee = totalFee.subtract(newTransportFee);
+            } else if (fee.getId() == null) {
+                newTuitionFee = totalFee;
+                newTransportFee = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            } else if (totalFee.compareTo(existingTransport) >= 0) {
+                newTuitionFee = totalFee.subtract(existingTransport);
+                newTransportFee = existingTransport;
+            } else {
+                newTuitionFee = totalFee;
+                newTransportFee = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            }
         } else if (fee.getId() != null) {
-            totalFee = zero(fee.getTotalFee()).setScale(2, RoundingMode.HALF_UP);
+            newTuitionFee = existingTuition;
+            newTransportFee = request.transportFee() != null
+                    ? request.transportFee().setScale(2, RoundingMode.HALF_UP)
+                    : existingTransport;
+            totalFee = newTuitionFee.add(newTransportFee);
         } else {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -544,10 +932,19 @@ public class FeeService {
             );
         }
 
-        BigDecimal requestedPaid = request.amountPaid().setScale(2, RoundingMode.HALF_UP);
-        boolean addToPaid = Boolean.TRUE.equals(request.addToPaid());
+        BigDecimal requestedPaid = (request.amountPaid() != null ? request.amountPaid() : BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal[] prevTerms = new BigDecimal[] {
+                zero(fee.getTerm1Paid()).setScale(2, RoundingMode.HALF_UP),
+                zero(fee.getTerm2Paid()).setScale(2, RoundingMode.HALF_UP),
+                zero(fee.getTerm3Paid()).setScale(2, RoundingMode.HALF_UP),
+                zero(fee.getTerm4Paid()).setScale(2, RoundingMode.HALF_UP)
+        };
+        BigDecimal prevTotalPaid = calculatePaid(fee).setScale(2, RoundingMode.HALF_UP);
+
+        boolean addToPaid = request.amountPaid() == null || Boolean.TRUE.equals(request.addToPaid());
         BigDecimal amountPaid = addToPaid
-                ? calculatePaid(fee).add(requestedPaid)
+                ? prevTotalPaid.add(requestedPaid)
                 : requestedPaid;
 
         if (amountPaid.compareTo(totalFee) > 0) {
@@ -562,18 +959,10 @@ public class FeeService {
         if (fee.getId() == null) {
             fee.setStudentId(resolvedStudentId);
             fee.setAcademicYear(resolveCurrentAcademicYear());
-            fee.setTuitionFee(totalFee);
-            fee.setTransportFee(BigDecimal.ZERO);
-        } else {
-            BigDecimal existingTransport = zero(fee.getTransportFee());
-            if (totalFee.compareTo(existingTransport) >= 0) {
-                fee.setTuitionFee(totalFee.subtract(existingTransport));
-            } else {
-                fee.setTuitionFee(totalFee);
-                fee.setTransportFee(BigDecimal.ZERO);
-            }
         }
 
+        fee.setTuitionFee(newTuitionFee);
+        fee.setTransportFee(newTransportFee);
         fee.setTotalFee(totalFee);
 
         BigDecimal baseTermCap = totalFee.divide(BigDecimal.valueOf(4), 2, RoundingMode.DOWN);
@@ -596,9 +985,58 @@ public class FeeService {
         fee.setTerm3Paid(term3Paid);
         fee.setTerm4Paid(term4Paid);
 
-        feeRepository.saveAndFlush(fee);
+        String recordedBy = authentication != null ? trimToNull(authentication.getName()) : null;
+        Fee savedFee = feeRepository.saveAndFlush(fee);
+        recordTeacherPaymentTransactions(
+                savedFee,
+                prevTerms,
+                new BigDecimal[] { term1Paid, term2Paid, term3Paid, term4Paid },
+                prevTotalPaid,
+                amountPaid,
+                recordedBy,
+                paymentRequestId
+        );
 
         return findTeacherStudentFee(String.valueOf(resolvedStudentId), null, null);
+    }
+
+    private void recordTeacherPaymentTransactions(
+            Fee savedFee,
+            BigDecimal[] prevTerms,
+            BigDecimal[] newTerms,
+            BigDecimal prevTotalPaid,
+            BigDecimal newTotalPaid,
+            String recordedBy,
+            String paymentRequestId) {
+        if (paymentRepository == null || savedFee == null || savedFee.getId() == null) {
+            return;
+        }
+        BigDecimal addedPaid = newTotalPaid.subtract(prevTotalPaid);
+        if (addedPaid.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        ensurePaidAtColumnExists();
+        BigDecimal remainingToRecord = addedPaid;
+        LocalDateTime now = LocalDateTime.now(IST_ZONE);
+        LocalDate today = now.toLocalDate();
+        for (int term = 1; term <= 4 && remainingToRecord.compareTo(BigDecimal.ZERO) > 0; term++) {
+            BigDecimal delta = newTerms[term - 1].subtract(prevTerms[term - 1]);
+            if (delta.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal recordAmount = delta.min(remainingToRecord);
+                FeePayment payment = new FeePayment();
+                payment.setFee(savedFee);
+                payment.setTermNumber(term);
+                payment.setAmount(recordAmount);
+                payment.setPaymentDate(today);
+                payment.setPaidAt(now);
+                payment.setPaymentMethod("CASH");
+                payment.setPaymentStatus("Success");
+                payment.setRecordedBy(recordedBy);
+                payment.setRequestId(paymentRequestId);
+                paymentRepository.save(payment);
+                remainingToRecord = remainingToRecord.subtract(recordAmount);
+            }
+        }
     }
 
     private Long ensureStudentRecordFromAdmission(Long admissionId) {
@@ -676,9 +1114,13 @@ public class FeeService {
         long rawFeeId = rs.getLong("fee_id");
         Long feeId = rs.wasNull() ? null : rawFeeId;
 
-        BigDecimal tuitionFee = zero(rs.getBigDecimal("tuition_fee"));
         BigDecimal transportFee = zero(rs.getBigDecimal("transport_fee"));
         BigDecimal totalFee = zero(rs.getBigDecimal("total_fee"));
+        BigDecimal tuitionFee = resolveEffectiveTuition(
+                rs.getBigDecimal("tuition_fee"),
+                transportFee,
+                totalFee
+        );
         BigDecimal term1Paid = zero(rs.getBigDecimal("term_1_paid"));
         BigDecimal term2Paid = zero(rs.getBigDecimal("term_2_paid"));
         BigDecimal term3Paid = zero(rs.getBigDecimal("term_3_paid"));
@@ -703,7 +1145,8 @@ public class FeeService {
                 term3Paid,
                 term4Paid,
                 totalPaid,
-                pendingAmount
+                pendingAmount,
+                trimToNull(rs.getString("event_name"))
         );
     }
 
