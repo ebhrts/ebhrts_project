@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Award, Lock, Pencil, X } from "lucide-react";
 import { getAuthHeaders } from "../../services/authService";
 import { updateCurrentStudentProfile } from "../../services/studentService";
+import StudentFeeConcernsSection from "../fees/StudentFeeConcernsSection";
 import type { StudentHomeData, UpdateStudentProfilePayload } from "../../types/student";
 
 const emptyStudent: StudentHomeData = {
@@ -624,6 +625,21 @@ export default function StudentHome() {
           </div>
         </form>
       </div>
+
+      {/* Fee Concerns */}
+      <StudentFeeConcernsSection
+        studentProfile={
+          student.id != null
+            ? {
+                id: student.id,
+                firstName: student.firstName,
+                lastName: student.lastName,
+                idNumber: student.idNumber,
+                studentClass: student.studentClass,
+              }
+            : null
+        }
+      />
     </div>
   );
 }

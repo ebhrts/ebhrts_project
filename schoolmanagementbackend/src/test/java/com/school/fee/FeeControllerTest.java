@@ -147,4 +147,78 @@ class FeeControllerTest {
         assertThat(edited.get("term3Paid").decimalValue()).isEqualByComparingTo("0");
         assertThat(edited.get("pendingAmount").decimalValue()).isEqualByComparingTo("28000");
     }
+
+    @Test
+    @Transactional
+    @WithMockUser(username = "teacher1", roles = "TEACHER")
+    void teacherCanUpdateAndRetrieveTransportFeeWithoutDoubleCounting() throws Exception {
+        MvcResult listResult = mockMvc.perform(get("/api/fees/teacher/students"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode rows = objectMapper.readTree(listResult.getResponse().getContentAsString());
+        if (rows.isEmpty()) {
+            return;
+        }
+
+        JsonNode first = rows.get(0);
+        assertThat(first.has("transportFee")).isTrue();
+        String identifier = !first.get("idCardNumber").isNull() && !first.get("idCardNumber").asText().isBlank()
+                ? first.get("idCardNumber").asText()
+                : !first.get("admissionId").isNull()
+                    ? first.get("admissionId").asText()
+                    : first.get("studentId").asText();
+
+        String createTransportBody = objectMapper.writeValueAsString(java.util.Map.of(
+                "query", identifier,
+                "tuitionFee", 20000,
+                "transportFee", 5000,
+                "amountPaid", 10000,
+                "addToPaid", false
+        ));
+
+        MvcResult createdResult = mockMvc.perform(put("/api/fees/teacher/update")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createTransportBody))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode created = objectMapper.readTree(createdResult.getResponse().getContentAsString());
+        assertThat(created.get("tuitionFee").decimalValue()).isEqualByComparingTo("20000");
+        assertThat(created.get("transportFee").decimalValue()).isEqualByComparingTo("5000");
+        assertThat(created.get("totalFee").decimalValue()).isEqualByComparingTo("25000");
+        assertThat(created.get("totalPaid").decimalValue()).isEqualByComparingTo("10000");
+        assertThat(created.get("pendingAmount").decimalValue()).isEqualByComparingTo("15000");
+
+        String negativeTransportBody = objectMapper.writeValueAsString(java.util.Map.of(
+                "query", identifier,
+                "tuitionFee", 20000,
+                "transportFee", -500,
+                "amountPaid", 0,
+                "addToPaid", true
+        ));
+
+        mockMvc.perform(put("/api/fees/teacher/update")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(negativeTransportBody))
+                .andExpect(status().isBadRequest());
+
+        String zeroTransportBody = objectMapper.writeValueAsString(java.util.Map.of(
+                "query", identifier,
+                "tuitionFee", 20000,
+                "transportFee", 0,
+                "amountPaid", 10000,
+                "addToPaid", false
+        ));
+
+        MvcResult zeroResult = mockMvc.perform(put("/api/fees/teacher/update")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(zeroTransportBody))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode zeroUpdated = objectMapper.readTree(zeroResult.getResponse().getContentAsString());
+        assertThat(zeroUpdated.get("transportFee").decimalValue()).isEqualByComparingTo("0");
+        assertThat(zeroUpdated.get("totalFee").decimalValue()).isEqualByComparingTo("20000");
+        assertThat(zeroUpdated.get("pendingAmount").decimalValue()).isEqualByComparingTo("10000");
+    }
 }

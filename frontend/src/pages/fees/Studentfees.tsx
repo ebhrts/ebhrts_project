@@ -2,26 +2,38 @@
 import { useEffect, useState } from "react";
 import {
   addPayment,
+  formatDateTimeDDMMYYYY,
+  formatPaymentMethodLabel,
   getCurrentStudentForFees,
+  getMyLastPaymentDate,
   getPaymentHistory,
   getStudentFees,
+  type CurrentStudentProfile,
   type PaymentResponse,
   type StudentFee,
 } from "../../services/fees";
+import StudentFeeConcernsSection from "./StudentFeeConcernsSection";
 import "./fees.css";
 
 interface Payment {
   id: number;
   amount: number;
   date: string;
-  method: string;
+  paidAt: string | null;
+  method: "CASH" | "ONLINE";
+  status: string;
+  transactionId: string | null;
+  recordedBy: string | null;
 }
 
 interface Term {
   term: number;
   amount: number;
   paid: number;
+  teacherRecordedDelta: number;
   payments: Payment[];
+  lastPaymentDate: string | null;
+  lastPaymentDateTime: string | null;
 }
 
 function buildTermsFromFee(
@@ -37,51 +49,96 @@ function buildTermsFromFee(
     Number(currentFee.term3Paid ?? 0),
     Number(currentFee.term4Paid ?? 0),
   ];
+  const dtoTermPayments = [
+    currentFee.term1Payments ?? [],
+    currentFee.term2Payments ?? [],
+    currentFee.term3Payments ?? [],
+    currentFee.term4Payments ?? [],
+  ];
+  const termDtoLastPaymentDates = [
+    currentFee.term1LastPaymentDate ?? null,
+    currentFee.term2LastPaymentDate ?? null,
+    currentFee.term3LastPaymentDate ?? null,
+    currentFee.term4LastPaymentDate ?? null,
+  ];
+  const termDtoLastPaymentDateTimes = [
+    currentFee.term1LastPaymentDateTime ?? null,
+    currentFee.term2LastPaymentDateTime ?? null,
+    currentFee.term3LastPaymentDateTime ?? null,
+    currentFee.term4LastPaymentDateTime ?? null,
+  ];
 
   return [1, 2, 3, 4].map((termNum) => {
     const termAmount = termNum === 4 ? term4Amount : baseTermAmount;
-    const termPayments: Payment[] = history
-      .filter((p) => p.termNumber === termNum)
+    const rawCombined = [
+      ...dtoTermPayments[termNum - 1],
+      ...history.filter((p) => p.termNumber === termNum),
+    ];
+    const seenIds = new Set<number>();
+    const termPayments: Payment[] = rawCombined
+      .filter((p) => {
+        if (seenIds.has(p.id)) return false;
+        if (Number(p.amount) <= 0 || !p.paymentDate) return false;
+        seenIds.add(p.id);
+        return true;
+      })
       .map((p) => ({
         id: p.id,
         amount: Number(p.amount),
         date: p.paymentDate,
-        method: p.paymentMethod,
-      }));
+        paidAt: p.paidAt ?? null,
+        method: formatPaymentMethodLabel(p.paymentMethod),
+        status: p.status?.trim() || "Success",
+        transactionId: p.transactionId?.trim() || null,
+        recordedBy: p.recordedBy?.trim() || null,
+      }))
+      .sort((a, b) => {
+        const tsA = a.paidAt || a.date;
+        const tsB = b.paidAt || b.date;
+        const dateOrder = tsB.localeCompare(tsA);
+        return dateOrder !== 0 ? dateOrder : b.id - a.id;
+      });
 
     const paymentsSum = Number(
       termPayments.reduce((sum, p) => sum + p.amount, 0).toFixed(2)
     );
     const paidFromFeeRecord = Number((recordTermPaid[termNum - 1] || 0).toFixed(2));
     const paid = Math.max(paidFromFeeRecord, paymentsSum);
+    const teacherRecordedDelta = Number(Math.max(paid - paymentsSum, 0).toFixed(2));
 
-    const displayPayments = [...termPayments];
-    const teacherRecordedDelta = Number((paid - paymentsSum).toFixed(2));
-    if (teacherRecordedDelta > 0) {
-      displayPayments.unshift({
-        id: -termNum,
-        amount: teacherRecordedDelta,
-        date: "Updated by Teacher",
-        method: "Recorded",
-      });
-    }
+    const termLastPaymentDate =
+      termPayments[0]?.date ?? termDtoLastPaymentDates[termNum - 1];
+    const termLastPaymentDateTime =
+      termPayments[0]?.paidAt ?? termDtoLastPaymentDateTimes[termNum - 1];
 
     return {
       term: termNum,
       amount: termAmount,
       paid,
-      payments: displayPayments,
+      teacherRecordedDelta,
+      payments: termPayments,
+      lastPaymentDate: termLastPaymentDate,
+      lastPaymentDateTime: termLastPaymentDateTime,
     };
   });
 }
 
 async function fetchStudentFeeSnapshot() {
-  const profile = await getCurrentStudentForFees();
+  const [profile, paymentDateInfo] = await Promise.all([
+    getCurrentStudentForFees(),
+    getMyLastPaymentDate().catch(() => null),
+  ]);
   if (!profile?.id) return null;
 
   const fees = await getStudentFees(Number(profile.id));
   if (!Array.isArray(fees) || fees.length === 0) {
-    return { profile, currentFee: null, history: [] as PaymentResponse[] };
+    return {
+      profile,
+      currentFee: null,
+      history: [] as PaymentResponse[],
+      overallLastPaymentDate: paymentDateInfo?.lastPaymentDate ?? null,
+      overallLastPaymentDateTime: paymentDateInfo?.lastPaymentDateTime ?? null,
+    };
   }
 
   const currentFee = fees.reduce(
@@ -89,10 +146,24 @@ async function fetchStudentFeeSnapshot() {
     fees[0]
   );
   const history = await getPaymentHistory(currentFee.id).catch(() => []);
-  return { profile, currentFee, history };
+  const overallLastPaymentDate =
+    paymentDateInfo?.lastPaymentDate ?? currentFee.lastPaymentDate ?? null;
+  const overallLastPaymentDateTime =
+    paymentDateInfo?.lastPaymentDateTime ??
+    currentFee.lastPaymentDateTime ??
+    null;
+  return {
+    profile,
+    currentFee,
+    history,
+    overallLastPaymentDate,
+    overallLastPaymentDateTime,
+  };
 }
 
 export default function StudentFees() {
+  const [studentProfile, setStudentProfile] =
+    useState<CurrentStudentProfile | null>(null);
   const [studentInfo, setStudentInfo] = useState({
     name: "",
     studentId: "",
@@ -102,6 +173,12 @@ export default function StudentFees() {
   const [academicYear, setAcademicYear] = useState("");
   const [tuitionFee, setTuitionFee] = useState(0);
   const [transportFee, setTransportFee] = useState(0);
+  const [overallLastPaymentDate, setOverallLastPaymentDate] = useState<
+    string | null
+  >(null);
+  const [overallLastPaymentDateTime, setOverallLastPaymentDateTime] = useState<
+    string | null
+  >(null);
   const totalFee = tuitionFee + transportFee;
 
   const [terms, setTerms] = useState<Term[]>([]);
@@ -113,13 +190,22 @@ export default function StudentFees() {
       fetchStudentFeeSnapshot()
         .then((snapshot) => {
           if (!active || !snapshot) return;
-          const { profile, currentFee, history } = snapshot;
+          const {
+            profile,
+            currentFee,
+            history,
+            overallLastPaymentDate: latestDate,
+            overallLastPaymentDateTime: latestDateTime,
+          } = snapshot;
 
+          setStudentProfile(profile);
           setStudentInfo({
             name: `${profile.firstName || ""} ${profile.lastName || ""}`.trim(),
             studentId: String(profile.idNumber || profile.id),
             className: profile.studentClass || "",
           });
+          setOverallLastPaymentDate(latestDate ?? null);
+          setOverallLastPaymentDateTime(latestDateTime ?? null);
 
           if (!currentFee) {
             setFeeId(null);
@@ -227,31 +313,22 @@ export default function StudentFees() {
           paymentMethod,
         });
         const snapshot = await fetchStudentFeeSnapshot();
-        if (snapshot?.currentFee) {
-          setFeeId(snapshot.currentFee.id);
-          setAcademicYear(snapshot.currentFee.academicYear || "");
-          setTuitionFee(Number(snapshot.currentFee.tuitionFee || 0));
-          setTransportFee(Number(snapshot.currentFee.transportFee || 0));
-          setTerms(buildTermsFromFee(snapshot.currentFee, snapshot.history));
+        if (snapshot) {
+          setOverallLastPaymentDate(snapshot.overallLastPaymentDate ?? null);
+          setOverallLastPaymentDateTime(
+            snapshot.overallLastPaymentDateTime ?? null
+          );
+          if (snapshot.currentFee) {
+            setFeeId(snapshot.currentFee.id);
+            setAcademicYear(snapshot.currentFee.academicYear || "");
+            setTuitionFee(Number(snapshot.currentFee.tuitionFee || 0));
+            setTransportFee(Number(snapshot.currentFee.transportFee || 0));
+            setTerms(buildTermsFromFee(snapshot.currentFee, snapshot.history));
+          }
         }
       } else {
-        const savedPayment: Payment = {
-          id: Date.now(),
-          amount,
-          date: new Date().toLocaleDateString("en-IN"),
-          method: paymentMethod,
-        };
-        setTerms((previousTerms) =>
-          previousTerms.map((term) =>
-            term.term === selectedTerm
-              ? {
-                  ...term,
-                  paid: term.paid + savedPayment.amount,
-                  payments: [...term.payments, savedPayment],
-                }
-              : term
-          )
-        );
+        alert("No active fee record found for this student.");
+        return;
       }
 
       alert("Payment Successful!");
@@ -290,7 +367,18 @@ export default function StudentFees() {
       <section className="fee-structure">
         <h2>Fee Structure</h2>
 
-        <p>Academic Year {academicYear || "2025 - 2026"} | {studentInfo.className || "—"}</p>
+        <div className="fee-structure-meta-row">
+          <p>Academic Year {academicYear || "2025 - 2026"} | {studentInfo.className || "—"}</p>
+          <div className="fee-last-payment-pill">
+            <span>Pay Date &amp; Time</span>
+            <strong>
+              {formatDateTimeDDMMYYYY(
+                overallLastPaymentDateTime,
+                overallLastPaymentDate
+              )}
+            </strong>
+          </div>
+        </div>
 
         <div className="fee-types">
           <div className="fee-type">
@@ -417,22 +505,78 @@ export default function StudentFees() {
                 <div className="term-history">
                   <h4>Payment Details</h4>
 
-                  {term.payments.length === 0 ? (
-                    <p>No payment received yet</p>
-                  ) : (
-                    term.payments.map((payment) => (
-                      <div
-                        className="term-payment-row"
-                        key={payment.id}
-                      >
-                        <span>{payment.date}</span>
-                        <strong>
-                          ₹{formatMoney(payment.amount)}
-                        </strong>
-                        <span>{payment.method}</span>
-                      </div>
-                    ))
+                  {term.teacherRecordedDelta > 0 && (
+                    <div className="term-payment-row">
+                      <span>Updated by Teacher</span>
+                      <strong>₹{formatMoney(term.teacherRecordedDelta)}</strong>
+                      <span>Recorded</span>
+                    </div>
                   )}
+
+                  <div className="term-last-payment-row">
+                    <span>Pay Date &amp; Time</span>
+                    <strong>
+                      {formatDateTimeDDMMYYYY(
+                        term.lastPaymentDateTime,
+                        term.lastPaymentDate
+                      )}
+                    </strong>
+                  </div>
+
+                  <div className="term-payment-history-subsection">
+                    <h5>Payment History</h5>
+
+                    {term.payments.length === 0 ? (
+                      <p className="term-payment-history-empty">
+                        No payments recorded
+                      </p>
+                    ) : (
+                      <ul className="term-payment-history-list">
+                        {term.payments.map((payment) => (
+                          <li
+                            className="term-payment-history-item"
+                            key={payment.id}
+                          >
+                            <div className="term-payment-history-main">
+                              <strong>₹{formatMoney(payment.amount)}</strong>
+                              <span>—</span>
+                              <span>
+                                Pay Date:{" "}
+                                {formatDateTimeDDMMYYYY(
+                                  payment.paidAt,
+                                  payment.date
+                                )}
+                              </span>
+                            </div>
+
+                            <div className="term-payment-history-meta">
+                              <span
+                                className={`term-payment-history-method ${
+                                  payment.method === "CASH" ? "cash" : "online"
+                                }`}
+                              >
+                                {payment.method}
+                              </span>
+                              <span className="term-payment-history-status">
+                                {payment.status}
+                              </span>
+                              {payment.method === "CASH" &&
+                                payment.recordedBy && (
+                                  <span className="term-payment-history-txn">
+                                    Recorded by: {payment.recordedBy}
+                                  </span>
+                                )}
+                              {payment.transactionId && (
+                                <span className="term-payment-history-txn">
+                                  Transaction ID: {payment.transactionId}
+                                </span>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </div>
 
               </div>
@@ -455,6 +599,8 @@ export default function StudentFees() {
             : "Please clear your outstanding dues before the deadline."}
         </p>
       </section>
+
+      <StudentFeeConcernsSection studentProfile={studentProfile} />
 
       {/* PAYMENT MODAL */}
 

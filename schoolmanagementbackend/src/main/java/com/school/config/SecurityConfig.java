@@ -37,7 +37,7 @@ public class SecurityConfig {
                 return new AuthorizationDecision(false);
             }
             boolean isAdmin = auth.getAuthorities().stream()
-                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
             if (isAdmin) {
                 return new AuthorizationDecision(true);
             }
@@ -81,6 +81,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/teachers/me/students").access(classTeacherOrAdmin())
                         .requestMatchers("/api/attendance/class", "/api/attendance/save", "/api/attendance/report/monthly").access(classTeacherOrAdmin())
                         .requestMatchers("/api/fees/teacher/**").access(classTeacherOrAdmin())
+                        .requestMatchers("/api/fees/student/concerns/**", "/api/fees/student/me/**").hasRole("STUDENT")
+                        .requestMatchers("/api/fees/student/**").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/exams/student/**").hasAnyRole("STUDENT", "ADMIN")
                         .requestMatchers("/api/exams/**").hasAnyRole("TEACHER", "ADMIN")
                         .requestMatchers("/api/teachers/**").hasAnyRole("TEACHER", "ADMIN")
