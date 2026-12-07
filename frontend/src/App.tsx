@@ -135,6 +135,7 @@ export const App: React.FC = () => {
       content: newNotice.content,
       category: newNotice.category,
       venue: newNotice.venue,
+      targetAudience: newNotice.targetAudience ?? 'BOTH',
       publishedDate: newNotice.publishedDate,
       attachments: newNotice.attachments,
     };

@@ -48,5 +48,9 @@ export function saveSeenNoticeIds(role: NoticeViewerRole, ids: number[]): void {
 export function countUnreadNotices(notices: Notice[], role: NoticeViewerRole): number {
   if (!notices.length) return 0;
   const seenSet = new Set(getSeenNoticeIds(role));
-  return notices.filter((notice) => !seenSet.has(notice.id)).length;
+  return notices.filter((notice) => {
+    const audience = notice.targetAudience ?? 'BOTH';
+    const isForRole = audience === 'BOTH' || audience === role;
+    return isForRole && !seenSet.has(notice.id);
+  }).length;
 }
