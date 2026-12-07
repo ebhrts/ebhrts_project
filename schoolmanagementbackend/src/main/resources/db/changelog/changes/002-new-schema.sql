@@ -198,3 +198,8 @@ CREATE TABLE IF NOT EXISTS timetable_slots (
 ALTER TABLE notices
 ADD COLUMN IF NOT EXISTS target_audience VARCHAR(30) NOT NULL DEFAULT 'BOTH';
 --rollback ALTER TABLE notices DROP COLUMN IF EXISTS target_audience;
+
+--changeset school-admin:new-015-add-expiry-date-to-notices
+ALTER TABLE notices
+ADD COLUMN IF NOT EXISTS expiry_date VARCHAR(50);
+--rollback ALTER TABLE notices DROP COLUMN IF EXISTS expiry_date;

@@ -1,8 +1,14 @@
 export type Category =
   | 'ACADEMIC'
   | 'EXAM'
+  | 'BOARD_EXAM'
+  | 'RESULTS'
   | 'HOLIDAY'
   | 'EVENT'
+  | 'WORKSHOP'
+  | 'CULTURAL'
+  | 'ANNUAL_DAY'
+  | 'SCIENCE_EXHIBITION'
   | 'SPORTS'
   | 'FEES'
   | 'GENERAL';
@@ -26,6 +32,7 @@ export interface Notice {
   venue?: string;
   targetAudience?: TargetAudience;
   publishedDate: string;
+  expiryDate?: string;
   attachments?: Attachment[];
 }
 
