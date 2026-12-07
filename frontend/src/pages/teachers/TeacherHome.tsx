@@ -70,7 +70,11 @@ export default function TeacherHome() {
 
     Promise.all([
       getCurrentTeacher(),
-      getMyClassStudents().catch(() => ({ classTeacherFor: "", students: [] })),
+      getMyClassStudents().catch(() => ({
+        classTeacherFor: "",
+        students: [],
+        representatives: [],
+      })),
     ])
       .then(([teacherData, classData]) => {
         if (!cancelled) {
@@ -102,7 +106,11 @@ export default function TeacherHome() {
     setError("");
     Promise.all([
       getCurrentTeacher(),
-      getMyClassStudents().catch(() => ({ classTeacherFor: "", students: [] })),
+      getMyClassStudents().catch(() => ({
+        classTeacherFor: "",
+        students: [],
+        representatives: [],
+      })),
     ])
       .then(([teacherData, classData]) => {
         setTeacher(teacherData);

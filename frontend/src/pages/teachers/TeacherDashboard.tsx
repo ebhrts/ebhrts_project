@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -10,8 +11,14 @@ import {
   LogOut,
 } from "lucide-react";
 
+import { getCurrentTeacher } from "../../services/teacher";
 import EnquiryBanner from "../../components/common/EnquiryBanner";
 import "./teachers.css";
+
+export interface TeacherOutletContext {
+  isClassTeacher: boolean;
+  teacherChecked: boolean;
+}
 
 interface TeacherDashboardProps {
   unreadNoticeCount?: number;
@@ -21,6 +28,32 @@ export default function TeacherDashboard({
   unreadNoticeCount = 0,
 }: TeacherDashboardProps) {
   const navigate = useNavigate();
+  const [isClassTeacher, setIsClassTeacher] = useState(false);
+  const [teacherChecked, setTeacherChecked] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getCurrentTeacher()
+      .then((teacher) => {
+        if (active) {
+          setIsClassTeacher(Boolean(teacher.classTeacherFor?.trim()));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setIsClassTeacher(false);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setTeacherChecked(true);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleLogout = () => {
     localStorage.removeItem("user");
@@ -40,30 +73,36 @@ export default function TeacherDashboard({
             <span>Dashboard</span>
           </NavLink>
 
-          <NavLink to="/teacher/students">
-            <Users size={18} />
-            <span>My Class</span>
-          </NavLink>
+          {isClassTeacher && (
+            <NavLink to="/teacher/students">
+              <Users size={18} />
+              <span>My Class</span>
+            </NavLink>
+          )}
 
           <NavLink to="/teacher/schedule">
             <CalendarDays size={18} />
             <span>My Schedule</span>
           </NavLink>
 
-          <NavLink to="/teacher/attendance">
-            <CalendarCheck size={18} />
-            <span>Attendance</span>
-          </NavLink>
+          {isClassTeacher && (
+            <>
+              <NavLink to="/teacher/attendance">
+                <CalendarCheck size={18} />
+                <span>Attendance</span>
+              </NavLink>
 
-          <NavLink to="/teacher/exams">
-            <ClipboardList size={18} />
-            <span>Exam Management</span>
-          </NavLink>
+              <NavLink to="/teacher/exams">
+                <ClipboardList size={18} />
+                <span>Exam Management</span>
+              </NavLink>
 
-          <NavLink to="/teacher/fees">
-            <Wallet size={18} />
-            <span>Fee Management</span>
-          </NavLink>
+              <NavLink to="/teacher/fees">
+                <Wallet size={18} />
+                <span>Fee Management</span>
+              </NavLink>
+            </>
+          )}
 
           <NavLink to="/teacher/notices">
             <Megaphone size={18} />
@@ -91,7 +130,7 @@ export default function TeacherDashboard({
 
       <div className="main-section">
         <main className="teacher-main">
-          <Outlet />
+          <Outlet context={{ isClassTeacher, teacherChecked } satisfies TeacherOutletContext} />
         </main>
         <EnquiryBanner />
       </div>

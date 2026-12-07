@@ -15,7 +15,6 @@ export interface AdminProfile {
   name: string;
   email: string;
   subject: string;
-  mobile: string;
 }
 
 export interface AdminProfileUpdatePayload {

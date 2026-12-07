@@ -15,4 +15,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/008-enhance-timetable-slots.sql
   - include:
+      file: db/changelog/changes/009-create-class-representatives.sql
+  - include:
       file: db/changelog/changes/009-create-student-personal-diary.sql

@@ -8,6 +8,9 @@ import com.school.common.exception.ResourceNotFoundException;
 import com.school.student.dto.ChangePasswordRequest;
 import com.school.student.dto.StudentProfileDto;
 import com.school.student.dto.UpdateStudentProfileRequest;
+import com.school.teacher.ClassRepresentative;
+import com.school.teacher.ClassRepresentativeRepository;
+import com.school.teacher.RepresentativeRole;
 import com.school.teacher.Teacher;
 import com.school.teacher.TeacherRepository;
 import java.time.LocalDate;
@@ -247,27 +250,31 @@ public class StudentService {
             return "";
         }
         String trimmed = rawRole.trim();
-        if ("CR".equalsIgnoreCase(trimmed)
-                || "CLASS_REPRESENTATIVE".equalsIgnoreCase(trimmed)
-                || "CLASS REPRESENTATIVE".equalsIgnoreCase(trimmed)) {
-            return "Class Representative";
-        }
-        if (trimmed.contains("_")) {
-            String[] parts = trimmed.split("[_\\s]+");
-            StringBuilder formatted = new StringBuilder();
-            for (String part : parts) {
-                if (part.isBlank()) continue;
-                if (formatted.length() > 0) formatted.append(' ');
-                if ("CR".equalsIgnoreCase(part)) {
-                    formatted.append("CR");
-                } else {
-                    formatted.append(Character.toUpperCase(part.charAt(0)))
-                            .append(part.substring(1).toLowerCase());
-                }
+        try {
+            return RepresentativeRole.fromValue(trimmed).getLabel();
+        } catch (IllegalArgumentException ignored) {
+            if ("CR".equalsIgnoreCase(trimmed)
+                    || "CLASS_REPRESENTATIVE".equalsIgnoreCase(trimmed)
+                    || "CLASS REPRESENTATIVE".equalsIgnoreCase(trimmed)) {
+                return "Class Representative";
             }
-            return formatted.toString();
+            if (trimmed.contains("_")) {
+                String[] parts = trimmed.split("[_\\s]+");
+                StringBuilder formatted = new StringBuilder();
+                for (String part : parts) {
+                    if (part.isBlank()) continue;
+                    if (formatted.length() > 0) formatted.append(' ');
+                    if ("CR".equalsIgnoreCase(part)) {
+                        formatted.append("CR");
+                    } else {
+                        formatted.append(Character.toUpperCase(part.charAt(0)))
+                                .append(part.substring(1).toLowerCase());
+                    }
+                }
+                return formatted.toString();
+            }
+            return trimmed;
         }
-        return trimmed;
     }
 
     private String resolveClassTeacherName(String studentClass) {

@@ -13,6 +13,8 @@ import com.school.auth.User;
 import com.school.auth.UserRepository;
 import com.school.student.dto.StudentProfileDto;
 import com.school.student.dto.UpdateStudentProfileRequest;
+import com.school.teacher.ClassRepresentative;
+import com.school.teacher.ClassRepresentativeRepository;
 import com.school.teacher.Teacher;
 import com.school.teacher.TeacherRepository;
 import java.time.LocalDate;
@@ -78,7 +80,7 @@ class StudentServiceTest {
         rep.setId(3L);
         rep.setStudentId(10L);
         rep.setClassName("8th");
-        rep.setRoleType("CLASS_REPRESENTATIVE");
+        rep.setRoleType("CLASS_MONITOR");
 
         when(studentRepository.findByIdCardNumber("STU1001")).thenReturn(Optional.of(student));
         when(teacherRepository.findByActiveTrueOrderByIdAsc()).thenReturn(List.of(teacherOther, teacherClass8));
@@ -89,7 +91,7 @@ class StudentServiceTest {
         assertEquals("Ramesh Kulkarni", profile.getClassTeacherName());
         assertEquals("8th", profile.getStudentClass());
         assertEquals("STU1001", profile.getIdNumber());
-        assertEquals("Class Representative", profile.getRepresentativeRole());
+        assertEquals("Class Monitor", profile.getRepresentativeRole());
     }
 
     @Test
