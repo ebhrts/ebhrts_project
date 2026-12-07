@@ -9,6 +9,8 @@ export type Category =
 
 export type AttachmentMediaType = 'image' | 'document';
 
+export type TargetAudience = 'STUDENT' | 'TEACHER' | 'BOTH';
+
 export interface Attachment {
   id: number;
   fileName: string;
@@ -22,6 +24,7 @@ export interface Notice {
   content: string;
   category: Category;
   venue?: string;
+  targetAudience?: TargetAudience;
   publishedDate: string;
   attachments?: Attachment[];
 }

@@ -11,6 +11,9 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     // Returns newest notices at the top
     List<Notice> findAllByOrderByIdDesc();
 
+    // Returns newest notices matching target audiences
+    List<Notice> findByTargetAudienceInOrderByIdDesc(List<String> audiences);
+
     // Finds the parent notice containing a specific attachment ID
     Optional<Notice> findByAttachmentsId(Long attachmentId);
 }

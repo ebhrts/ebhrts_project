@@ -7,9 +7,12 @@ import {
   Pencil,
   Trash2,
   Plus,
+  Eye,
+  Calendar,
 } from 'lucide-react';
-import type { Attachment, Category, Notice } from '../../types/notice';
+import type { Attachment, Category, Notice, TargetAudience } from '../../types/notice';
 import {
+  getAttachmentMediaType,
   validateAttachmentFile,
   validateNoticeInput,
 } from '../../types/notice';
@@ -33,6 +36,16 @@ const CATEGORIES: { label: string; value: Category }[] = [
   { label: 'General Circular', value: 'GENERAL' },
 ];
 
+const TARGET_AUDIENCES: { label: string; shortLabel: string; value: TargetAudience }[] = [
+  { label: 'Both (Students & Teachers)', shortLabel: 'All (Both)', value: 'BOTH' },
+  { label: 'Teachers', shortLabel: 'Teachers', value: 'TEACHER' },
+  { label: 'Students', shortLabel: 'Students', value: 'STUDENT' },
+];
+
+const getAudienceLabel = (audience?: TargetAudience): string => {
+  return TARGET_AUDIENCES.find((a) => a.value === (audience ?? 'BOTH'))?.shortLabel ?? 'All (Both)';
+};
+
 const getCurrentDate = (): string => {
   const now = new Date();
   const year = now.getFullYear();
@@ -48,10 +61,12 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
   onDeleteNotice,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [viewingNotice, setViewingNotice] = useState<Notice | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingPublishedDate, setEditingPublishedDate] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<Category>('EVENT');
+  const [targetAudience, setTargetAudience] = useState<TargetAudience>('BOTH');
   const [venue, setVenue] = useState('');
   const [content, setContent] = useState('');
   const [attachedFileName, setAttachedFileName] = useState('');
@@ -89,6 +104,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
     setEditingPublishedDate(null);
     setTitle('');
     setCategory('EVENT');
+    setTargetAudience('BOTH');
     setVenue('');
     setContent('');
     setAttachedFile(null);
@@ -108,6 +124,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
     setEditingPublishedDate(notice.publishedDate);
     setTitle(notice.title);
     setCategory(notice.category);
+    setTargetAudience(notice.targetAudience ?? 'BOTH');
     setVenue(notice.venue || '');
     setContent(notice.content);
     const firstAttachment = notice.attachments?.[0] ?? null;
@@ -173,6 +190,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
         id: editingId ?? Date.now(),
         title: title.trim(),
         category,
+        targetAudience,
         venue: category === 'EVENT' && venue.trim() ? venue.trim() : undefined,
         content: content.trim(),
         publishedDate:
@@ -231,6 +249,9 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
                     >
                       {notice.category}
                     </span>
+                    <span className="admin-audience-badge">
+                      {getAudienceLabel(notice.targetAudience)}
+                    </span>
                     <div className="admin-notice-text">
                       <strong className="admin-notice-title">
                         {notice.title}
@@ -242,6 +263,14 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
                     </div>
                   </div>
                   <div className="admin-notice-actions">
+                    <button
+                      type="button"
+                      className="btn-admin-view"
+                      onClick={() => setViewingNotice(notice)}
+                      title="View notice"
+                    >
+                      <Eye size={14} /> View
+                    </button>
                     <button
                       type="button"
                       className="btn-admin-edit"
@@ -324,6 +353,26 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
                     {CATEGORIES.map((cat) => (
                       <option key={cat.value} value={cat.value}>
                         {cat.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="input-group">
+                <label htmlFor="targetAudience">
+                  Target Audience <span className="required-star">*</span>
+                </label>
+                <div className="select-wrapper">
+                  <select
+                    id="targetAudience"
+                    className="pro-select"
+                    value={targetAudience}
+                    onChange={(e) => setTargetAudience(e.target.value as TargetAudience)}
+                  >
+                    {TARGET_AUDIENCES.map((aud) => (
+                      <option key={aud.value} value={aud.value}>
+                        {aud.label}
                       </option>
                     ))}
                   </select>
@@ -420,6 +469,107 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin View Notice Modal */}
+      {viewingNotice && (
+        <div className="modal-overlay" onClick={() => setViewingNotice(null)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
+                  <span className={`category-pill category-${viewingNotice.category.toLowerCase()}`}>
+                    {viewingNotice.category}
+                  </span>
+                  <span className="admin-audience-badge">
+                    {getAudienceLabel(viewingNotice.targetAudience)}
+                  </span>
+                </div>
+                <h2>{viewingNotice.title}</h2>
+              </div>
+              <button
+                type="button"
+                className="close-btn"
+                onClick={() => setViewingNotice(null)}
+                aria-label="Close"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <div className="modal-meta-bar">
+                <span><Calendar size={14} /> <strong>Date:</strong> {viewingNotice.publishedDate}</span>
+                {viewingNotice.venue && (
+                  <span><MapPin size={14} /> <strong>Venue:</strong> {viewingNotice.venue}</span>
+                )}
+              </div>
+
+              <div className="modal-text-content">
+                <p>{viewingNotice.content}</p>
+              </div>
+
+              {viewingNotice.attachments && viewingNotice.attachments.length > 0 && (
+                <div className="modal-attachments">
+                  <h4>Official Attachments</h4>
+                  {viewingNotice.attachments.map((file) => {
+                    const mediaType = getAttachmentMediaType(file.fileName, file.fileUrl);
+
+                    if (mediaType === 'image' && file.fileUrl !== '#') {
+                      return (
+                        <div key={file.id} style={{ marginBottom: '10px' }}>
+                          <img
+                            src={file.fileUrl}
+                            alt={file.fileName}
+                            style={{
+                              width: '100%',
+                              maxHeight: '360px',
+                              objectFit: 'contain',
+                              borderRadius: '8px',
+                              border: '1px solid #e2e8f0',
+                              marginBottom: '6px',
+                            }}
+                          />
+                          <a
+                            href={file.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="attachment-item"
+                          >
+                            <FileText size={14} /> {file.fileName} ({file.fileSize})
+                          </a>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <a
+                        key={file.id}
+                        href={file.fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="attachment-item"
+                        download
+                      >
+                        <FileText size={14} /> {file.fileName} ({file.fileSize})
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setViewingNotice(null)}
+              >
+                Close Preview
+              </button>
+            </div>
           </div>
         </div>
       )}
