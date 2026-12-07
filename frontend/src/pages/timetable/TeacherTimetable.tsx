@@ -4,6 +4,8 @@ import {
   type TeacherPeriod,
   type TeacherScheduleResponse,
 } from "../../services/timetableApi";
+import DownloadTimetableButton from "./DownloadTimetableButton";
+import { downloadTeacherTimetablePdf } from "./timetableDownload";
 import "./timetable.css";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -206,6 +208,20 @@ export default function TeacherTimetable() {
               Daily View
             </button>
           </div>
+
+          <DownloadTimetableButton
+            disabled={
+              loading ||
+              !schedule ||
+              periods.length === 0 ||
+              (viewMode === "daily" && dailyPeriods.length === 0)
+            }
+            onClick={() => {
+              if (schedule) {
+                downloadTeacherTimetablePdf(schedule, { viewMode, selectedDay });
+              }
+            }}
+          />
         </div>
       </div>
 
