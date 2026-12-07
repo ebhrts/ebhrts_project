@@ -1,7 +1,11 @@
 import type {
+  AssignRepresentativePayload,
+  ClassRepresentative,
+  ClassStudent,
   ClassStudentsResponse,
   Teacher,
   TeacherSelfUpdatePayload,
+  UpdateClassStudentPayload,
 } from '../types/Teacher';
 import { getAuthHeaders } from './authService';
 
@@ -78,6 +82,46 @@ export async function updateCurrentTeacher(
   return normalizeTeacher(data);
 }
 
+function normalizeClassStudent(data: Partial<ClassStudent>): ClassStudent {
+  return {
+    id: data.id ?? 0,
+    idCardNumber: data.idCardNumber ?? '',
+    firstName: data.firstName ?? '',
+    lastName: data.lastName ?? '',
+    fullName: data.fullName ?? '',
+    studentClass: data.studentClass ?? '',
+    gender: data.gender ?? '',
+    dateOfBirth: data.dateOfBirth ?? null,
+    phoneNumber: data.phoneNumber ?? '',
+    fatherName: data.fatherName ?? '',
+    motherName: data.motherName ?? '',
+    address: data.address ?? '',
+    attendancePercentage:
+      typeof data.attendancePercentage === 'number' ? data.attendancePercentage : null,
+    attendancePresentDays: data.attendancePresentDays ?? 0,
+    attendanceTotalDays: data.attendanceTotalDays ?? 0,
+    examPercentage:
+      typeof data.examPercentage === 'number' ? data.examPercentage : null,
+    examCount: data.examCount ?? 0,
+    representativeRole: data.representativeRole ?? null,
+    representativeRoleLabel: data.representativeRoleLabel ?? null,
+  };
+}
+
+function normalizeClassStudentsResponse(data: Partial<ClassStudentsResponse> | null): ClassStudentsResponse {
+  const students = Array.isArray(data?.students)
+    ? data.students.map(normalizeClassStudent)
+    : [];
+  const representatives: ClassRepresentative[] = Array.isArray(data?.representatives)
+    ? data.representatives
+    : [];
+  return {
+    classTeacherFor: data?.classTeacherFor ?? '',
+    students,
+    representatives,
+  };
+}
+
 export async function getMyClassStudents(): Promise<ClassStudentsResponse> {
   const response = await fetch(`${TEACHERS_URL}/me/students`, {
     headers: getAuthHeaders(),
@@ -92,10 +136,50 @@ export async function getMyClassStudents(): Promise<ClassStudentsResponse> {
     throw new Error('Failed to load assigned class students.');
   }
   const data = await response.json();
-  return {
-    classTeacherFor: data?.classTeacherFor ?? '',
-    students: Array.isArray(data?.students) ? data.students : [],
-  };
+  return normalizeClassStudentsResponse(data);
+}
+
+export async function updateMyClassStudent(
+  studentId: number,
+  payload: UpdateClassStudentPayload
+): Promise<ClassStudent> {
+  const response = await fetch(`${TEACHERS_URL}/me/students/${studentId}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (response.status === 401 || response.status === 403) {
+    throw new Error('Your session has expired or you do not have permission. Please log in again.');
+  }
+  if (!response.ok) {
+    throw new Error(data?.message || 'Failed to update student details.');
+  }
+  return normalizeClassStudent(data);
+}
+
+export async function assignClassRepresentative(
+  payload: AssignRepresentativePayload
+): Promise<ClassStudentsResponse> {
+  const response = await fetch(`${TEACHERS_URL}/me/representatives`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (response.status === 401 || response.status === 403) {
+    throw new Error('Your session has expired or you do not have permission. Please log in again.');
+  }
+  if (!response.ok) {
+    throw new Error(data?.message || 'Failed to update class representative.');
+  }
+  return normalizeClassStudentsResponse(data);
 }
 
 export async function createTeacher(payload: Record<string, unknown>): Promise<Teacher> {

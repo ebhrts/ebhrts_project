@@ -1,15 +1,29 @@
 package com.school.teacher;
 
+import com.school.admission.Admission;
+import com.school.admission.AdmissionRepository;
 import com.school.auth.User;
 import com.school.auth.UserRepository;
 import com.school.common.exception.ResourceNotFoundException;
 import com.school.student.Student;
 import com.school.student.StudentRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,16 +38,40 @@ public class TeacherService {
     private final UserRepository userRepository;
     private final StudentRepository studentRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ClassRepresentativeRepository classRepresentativeRepository;
+    private final AdmissionRepository admissionRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public TeacherService(
             TeacherRepository teacherRepository,
             UserRepository userRepository,
             StudentRepository studentRepository,
             PasswordEncoder passwordEncoder) {
+        this(teacherRepository, userRepository, studentRepository, passwordEncoder, null, null, null);
+    }
+
+    @Autowired
+    public TeacherService(
+            TeacherRepository teacherRepository,
+            UserRepository userRepository,
+            StudentRepository studentRepository,
+            PasswordEncoder passwordEncoder,
+            ObjectProvider<ClassRepresentativeRepository> classRepresentativeRepositoryProvider,
+            ObjectProvider<AdmissionRepository> admissionRepositoryProvider,
+            ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
         this.teacherRepository = teacherRepository;
         this.userRepository = userRepository;
         this.studentRepository = studentRepository;
         this.passwordEncoder = passwordEncoder;
+        this.classRepresentativeRepository = classRepresentativeRepositoryProvider != null
+                ? classRepresentativeRepositoryProvider.getIfAvailable()
+                : null;
+        this.admissionRepository = admissionRepositoryProvider != null
+                ? admissionRepositoryProvider.getIfAvailable()
+                : null;
+        this.jdbcTemplate = jdbcTemplateProvider != null
+                ? jdbcTemplateProvider.getIfAvailable()
+                : null;
     }
 
     @Transactional
@@ -132,20 +170,352 @@ public class TeacherService {
         }
         String assignedClass = teacher.getClassTeacherFor() != null ? teacher.getClassTeacherFor().trim() : "";
         if (assignedClass.isEmpty()) {
-            return new ClassStudentsResponse("", List.of());
+            return new ClassStudentsResponse("", List.of(), List.of());
         }
 
-        List<ClassStudentDto> students = studentRepository.findAll().stream()
+        List<Student> matchedStudents = studentRepository.findAll().stream()
                 .filter(student -> matchesAssignedClass(student.getStudentClass(), assignedClass))
                 .sorted(Comparator
                         .comparing((Student s) -> s.getFirstName() != null ? s.getFirstName().toLowerCase() : "")
                         .thenComparing(s -> s.getLastName() != null ? s.getLastName().toLowerCase() : "")
                         .thenComparing(s -> s.getId() != null ? s.getId() : 0L))
-                .map(ClassStudentDto::fromStudent)
                 .toList();
 
-        return new ClassStudentsResponse(assignedClass, students);
+        List<Long> studentIds = matchedStudents.stream()
+                .map(Student::getId)
+                .filter(Objects::nonNull)
+                .toList();
+
+        Map<Long, AttendanceStats> attendanceStatsByStudent = loadAttendanceStats(studentIds);
+        Map<Long, ExamStats> examStatsByStudent = loadExamStats(studentIds);
+
+        List<ClassRepresentative> repRows = classRepresentativeRepository != null
+                ? classRepresentativeRepository.findByClassNameIgnoreCase(assignedClass)
+                : List.of();
+
+        Map<Long, ClassRepresentative> repByStudentId = new HashMap<>();
+        Map<String, ClassRepresentative> repByRole = new HashMap<>();
+        for (ClassRepresentative rep : repRows) {
+            repByStudentId.put(rep.getStudentId(), rep);
+            repByRole.put(rep.getRoleType(), rep);
+        }
+
+        Map<Long, Student> studentById = new HashMap<>();
+        for (Student s : matchedStudents) {
+            if (s.getId() != null) {
+                studentById.put(s.getId(), s);
+            }
+        }
+
+        List<ClassStudentDto> students = matchedStudents.stream()
+                .map(student -> toEnrichedStudentDto(
+                        student,
+                        attendanceStatsByStudent.get(student.getId()),
+                        examStatsByStudent.get(student.getId()),
+                        repByStudentId.get(student.getId())))
+                .toList();
+
+        List<ClassRepresentativeDto> representatives = Arrays.stream(RepresentativeRole.values())
+                .map(role -> {
+                    ClassRepresentative rep = repByRole.get(role.name());
+                    Student holder = rep != null ? studentById.get(rep.getStudentId()) : null;
+                    if (holder == null) {
+                        return new ClassRepresentativeDto(
+                                role.name(),
+                                role.getLabel(),
+                                null,
+                                "",
+                                ""
+                        );
+                    }
+                    String first = holder.getFirstName() != null ? holder.getFirstName().trim() : "";
+                    String last = holder.getLastName() != null ? holder.getLastName().trim() : "";
+                    return new ClassRepresentativeDto(
+                            role.name(),
+                            role.getLabel(),
+                            holder.getId(),
+                            (first + " " + last).trim(),
+                            holder.getIdCardNumber() != null ? holder.getIdCardNumber() : ""
+                    );
+                })
+                .toList();
+
+        return new ClassStudentsResponse(assignedClass, students, representatives);
     }
+
+    @Transactional
+    public ClassStudentDto updateClassStudent(
+            String username,
+            Long studentId,
+            UpdateClassStudentRequest request) {
+        Teacher teacher = getTeacherByEmployeeCode(username);
+        if (teacher == null) {
+            throw new ResourceNotFoundException("Teacher profile not found");
+        }
+        String assignedClass = teacher.getClassTeacherFor() != null ? teacher.getClassTeacherFor().trim() : "";
+        if (assignedClass.isEmpty()) {
+            throw new IllegalArgumentException("You are not assigned as a class teacher.");
+        }
+        if (request == null) {
+            throw new IllegalArgumentException("Student details are required");
+        }
+
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + studentId));
+        if (!matchesAssignedClass(student.getStudentClass(), assignedClass)) {
+            throw new IllegalArgumentException(
+                    "You can only edit students enrolled in your assigned class (" + assignedClass + ")");
+        }
+
+        String firstName = requireNonBlank(request.getFirstName(), "First name is required");
+        String lastName = requireNonBlank(request.getLastName(), "Last name is required");
+        String fatherName = requireNonBlank(request.getFatherName(), "Father name is required");
+        String motherName = requireNonBlank(request.getMotherName(), "Mother name is required");
+        String gender = requireNonBlank(request.getGender(), "Gender is required");
+        String phoneNumber = requireNonBlank(request.getPhoneNumber(), "Phone number is required");
+        String address = requireNonBlank(request.getAddress(), "Address is required");
+        String dobRaw = requireNonBlank(request.getDateOfBirth(), "Date of birth is required");
+        LocalDate dateOfBirth;
+        try {
+            dateOfBirth = LocalDate.parse(dobRaw);
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException("Date of birth must be in YYYY-MM-DD format");
+        }
+
+        student.setFirstName(firstName);
+        student.setLastName(lastName);
+        student.setFatherName(fatherName);
+        student.setMotherName(motherName);
+        student.setGender(gender);
+        student.setPhoneNumber(phoneNumber);
+        student.setAddress(address);
+        student.setDateOfBirth(dateOfBirth);
+        Student savedStudent = studentRepository.save(student);
+
+        if (admissionRepository != null && savedStudent.getAdmission() != null) {
+            Admission admission = savedStudent.getAdmission();
+            admission.setFirstName(firstName);
+            admission.setLastName(lastName);
+            admission.setFatherName(fatherName);
+            admission.setMotherName(motherName);
+            admission.setGender(gender);
+            admission.setPhoneNumber(phoneNumber);
+            admission.setAddress(address);
+            admission.setDateOfBirth(dateOfBirth);
+            admissionRepository.save(admission);
+        }
+
+        if (savedStudent.getIdCardNumber() != null && !savedStudent.getIdCardNumber().isBlank()) {
+            userRepository.findByUsername(savedStudent.getIdCardNumber().trim()).ifPresent(user -> {
+                user.setFullName((firstName + " " + lastName).trim());
+                user.setPhone(phoneNumber);
+                userRepository.save(user);
+            });
+        }
+
+        Map<Long, AttendanceStats> attendanceStats = loadAttendanceStats(List.of(savedStudent.getId()));
+        Map<Long, ExamStats> examStats = loadExamStats(List.of(savedStudent.getId()));
+        ClassRepresentative rep = classRepresentativeRepository != null
+                ? classRepresentativeRepository.findByClassNameIgnoreCase(assignedClass).stream()
+                        .filter(r -> Objects.equals(r.getStudentId(), savedStudent.getId()))
+                        .findFirst()
+                        .orElse(null)
+                : null;
+
+        return toEnrichedStudentDto(
+                savedStudent,
+                attendanceStats.get(savedStudent.getId()),
+                examStats.get(savedStudent.getId()),
+                rep
+        );
+    }
+
+    @Transactional
+    public ClassStudentsResponse assignClassRepresentative(
+            String username,
+            AssignRepresentativeRequest request) {
+        Teacher teacher = getTeacherByEmployeeCode(username);
+        if (teacher == null) {
+            throw new ResourceNotFoundException("Teacher profile not found");
+        }
+        String assignedClass = teacher.getClassTeacherFor() != null ? teacher.getClassTeacherFor().trim() : "";
+        if (assignedClass.isEmpty()) {
+            throw new IllegalArgumentException("You are not assigned as a class teacher.");
+        }
+        if (classRepresentativeRepository == null) {
+            throw new IllegalStateException("Class representative repository is not available");
+        }
+        if (request == null) {
+            throw new IllegalArgumentException("Representative assignment details are required");
+        }
+
+        RepresentativeRole role = RepresentativeRole.fromValue(request.getRoleType());
+
+        List<ClassRepresentative> existingForClass = classRepresentativeRepository.findByClassNameIgnoreCase(assignedClass);
+        ClassRepresentative currentHolderForRole = existingForClass.stream()
+                .filter(existing -> role.name().equalsIgnoreCase(existing.getRoleType()))
+                .findFirst()
+                .orElse(null);
+
+        if (request.getStudentId() != null) {
+            Student student = studentRepository.findById(request.getStudentId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Student not found with id: " + request.getStudentId()));
+            if (!matchesAssignedClass(student.getStudentClass(), assignedClass)) {
+                throw new IllegalArgumentException(
+                        "Student does not belong to your assigned class (" + assignedClass + ")");
+            }
+
+            // Block assigning a student who already holds a different representative role
+            for (ClassRepresentative existing : existingForClass) {
+                if (Objects.equals(student.getId(), existing.getStudentId())
+                        && !role.name().equalsIgnoreCase(existing.getRoleType())) {
+                    String studentName = ((student.getFirstName() != null ? student.getFirstName().trim() : "")
+                            + " "
+                            + (student.getLastName() != null ? student.getLastName().trim() : "")).trim();
+                    String existingLabel;
+                    try {
+                        existingLabel = RepresentativeRole.fromValue(existing.getRoleType()).getLabel();
+                    } catch (IllegalArgumentException ex) {
+                        existingLabel = existing.getRoleType();
+                    }
+                    throw new IllegalArgumentException(
+                            (studentName.isEmpty() ? "This student" : studentName)
+                                    + " is already an assigned representative (" + existingLabel
+                                    + "). Please choose another student.");
+                }
+            }
+
+            if (currentHolderForRole != null
+                    && Objects.equals(currentHolderForRole.getStudentId(), student.getId())) {
+                return getClassStudentsForTeacher(username);
+            }
+
+            if (currentHolderForRole != null) {
+                classRepresentativeRepository.deleteAll(List.of(currentHolderForRole));
+                classRepresentativeRepository.flush();
+            }
+
+            ClassRepresentative created = new ClassRepresentative();
+            created.setClassName(assignedClass);
+            created.setRoleType(role.name());
+            created.setStudentId(student.getId());
+            created.setAssignedByTeacherId(teacher.getId());
+            classRepresentativeRepository.save(created);
+        } else if (currentHolderForRole != null) {
+            classRepresentativeRepository.deleteAll(List.of(currentHolderForRole));
+            classRepresentativeRepository.flush();
+        }
+
+        return getClassStudentsForTeacher(username);
+    }
+
+    private String requireNonBlank(String value, String message) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(message);
+        }
+        return value.trim();
+    }
+
+    private ClassStudentDto toEnrichedStudentDto(
+            Student student,
+            AttendanceStats attendanceStats,
+            ExamStats examStats,
+            ClassRepresentative rep) {
+        ClassStudentDto dto = ClassStudentDto.fromStudent(student);
+        if (attendanceStats != null && attendanceStats.totalDays() > 0) {
+            double pct = Math.round((attendanceStats.presentDays() * 10000.0) / attendanceStats.totalDays()) / 100.0;
+            dto.setAttendancePercentage(pct);
+            dto.setAttendancePresentDays(attendanceStats.presentDays());
+            dto.setAttendanceTotalDays(attendanceStats.totalDays());
+        } else {
+            dto.setAttendancePercentage(null);
+            dto.setAttendancePresentDays(0);
+            dto.setAttendanceTotalDays(0);
+        }
+
+        if (examStats != null && examStats.maxMarks().compareTo(BigDecimal.ZERO) > 0) {
+            double pct = examStats.obtainedMarks()
+                    .multiply(BigDecimal.valueOf(100))
+                    .divide(examStats.maxMarks(), 2, RoundingMode.HALF_UP)
+                    .doubleValue();
+            dto.setExamPercentage(pct);
+            dto.setExamCount(examStats.examCount());
+        } else {
+            dto.setExamPercentage(null);
+            dto.setExamCount(0);
+        }
+
+        if (rep != null) {
+            dto.setRepresentativeRole(rep.getRoleType());
+            try {
+                dto.setRepresentativeRoleLabel(RepresentativeRole.fromValue(rep.getRoleType()).getLabel());
+            } catch (IllegalArgumentException ex) {
+                dto.setRepresentativeRoleLabel(rep.getRoleType());
+            }
+        }
+        return dto;
+    }
+
+    private Map<Long, AttendanceStats> loadAttendanceStats(List<Long> studentIds) {
+        if (jdbcTemplate == null || studentIds == null || studentIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", studentIds.stream().map(id -> "?").toList());
+        String sql = "SELECT student_id, "
+                + "SUM(CASE WHEN status = 'PRESENT' THEN 1 ELSE 0 END) AS present_days, "
+                + "COUNT(*) AS total_days "
+                + "FROM attendance "
+                + "WHERE status IN ('PRESENT', 'ABSENT') AND student_id IN (" + placeholders + ") "
+                + "GROUP BY student_id";
+        Map<Long, AttendanceStats> map = new HashMap<>();
+        jdbcTemplate.query(sql, ps -> {
+            for (int i = 0; i < studentIds.size(); i++) {
+                ps.setLong(i + 1, studentIds.get(i));
+            }
+        }, rs -> {
+            long studentId = rs.getLong("student_id");
+            int present = rs.getInt("present_days");
+            int total = rs.getInt("total_days");
+            map.put(studentId, new AttendanceStats(present, total));
+        });
+        return map;
+    }
+
+    private Map<Long, ExamStats> loadExamStats(List<Long> studentIds) {
+        if (jdbcTemplate == null || studentIds == null || studentIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", studentIds.stream().map(id -> "?").toList());
+        String sql = "SELECT student_id, "
+                + "COALESCE(SUM(marks_obtained), 0) AS obtained_marks, "
+                + "COALESCE(SUM(total_marks), 0) AS max_marks, "
+                + "COUNT(DISTINCT exam_id) AS exam_count "
+                + "FROM exam_marks "
+                + "WHERE student_id IN (" + placeholders + ") "
+                + "GROUP BY student_id";
+        Map<Long, ExamStats> map = new HashMap<>();
+        jdbcTemplate.query(sql, ps -> {
+            for (int i = 0; i < studentIds.size(); i++) {
+                ps.setLong(i + 1, studentIds.get(i));
+            }
+        }, rs -> {
+            long studentId = rs.getLong("student_id");
+            BigDecimal obtained = rs.getBigDecimal("obtained_marks");
+            BigDecimal max = rs.getBigDecimal("max_marks");
+            int examCount = rs.getInt("exam_count");
+            map.put(studentId, new ExamStats(
+                    obtained != null ? obtained : BigDecimal.ZERO,
+                    max != null ? max : BigDecimal.ZERO,
+                    examCount
+            ));
+        });
+        return map;
+    }
+
+    private record AttendanceStats(int presentDays, int totalDays) {}
+
+    private record ExamStats(BigDecimal obtainedMarks, BigDecimal maxMarks, int examCount) {}
 
     /**
      * Matches student class strings against the teacher's assigned class.
