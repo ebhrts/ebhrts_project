@@ -4,6 +4,7 @@ import {
   getStudentExamResults,
   type StudentExamResultView,
 } from "../../services/examService";
+import MarksheetDownload from "./MarksheetDownload";
 import "./exams.css";
 
 function getGrade(percentage: number) {
@@ -99,11 +100,12 @@ function StudentExamResults() {
 
   return (
     <div className="student-exam-results">
-      <div className="student-result-header">
+      <div className="student-result-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
         <div>
           <h1>My Exam Results</h1>
           <p>View your examination marks and academic performance.</p>
         </div>
+        <MarksheetDownload examName={currentResult.examName} />
       </div>
 
       <div className="student-result-select-panel">
