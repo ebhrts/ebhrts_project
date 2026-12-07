@@ -187,3 +187,63 @@ export interface LowAttendanceStudent {
   className: SchoolClass;
   attendancePercentage: number;
 }
+
+/* =========================================
+   ATTENDANCE CONCERNS & TEACHER ASSIGNMENT
+========================================= */
+
+export type ConcernStatus =
+  | "PENDING"
+  | "UNDER_REVIEW"
+  | "RESOLVED"
+  | "REJECTED";
+
+export interface AttendanceConcern {
+  id: number;
+  concernRef: string;
+  attendanceId: number;
+  attendanceDate: string;
+  studentId: number;
+  rollNo: string;
+  studentName: string;
+  className: string;
+  recordedStatus: string;
+  currentAttendanceStatus: string;
+  description: string;
+  assignedTeacherId: number | null;
+  assignedTeacherName: string;
+  concernStatus: ConcernStatus;
+  teacherResponse: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  resolvedAt: string | null;
+}
+
+export interface StudentAssignedTeacher {
+  studentId: number;
+  rollNo: string;
+  studentName: string;
+  className: string;
+  teacherId: number;
+  teacherName: string;
+}
+
+export interface TeacherAssignedClass {
+  teacherId: number;
+  teacherName: string;
+  assignedClass: string;
+  hasAssignedClass: boolean;
+  message: string;
+}
+
+export interface AttendanceCorrectionAudit {
+  id: number;
+  attendanceId: number;
+  concernId: number | null;
+  previousStatus: string;
+  updatedStatus: string;
+  updatedByTeacherId: number;
+  updatedByTeacherName: string;
+  correctionReason: string;
+  correctedAt: string;
+}

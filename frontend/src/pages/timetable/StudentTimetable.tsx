@@ -3,6 +3,8 @@ import {
   getMyStudentTimetable,
   type ClassTimetableResponse,
 } from "../../services/timetableApi";
+import DownloadTimetableButton from "./DownloadTimetableButton";
+import { downloadClassTimetablePdf } from "./timetableDownload";
 import "./timetable.css";
 import "./StudentTimetable.css";
 
@@ -191,6 +193,15 @@ export default function StudentTimetable() {
               Daily View
             </button>
           </div>
+
+          <DownloadTimetableButton
+            disabled={loading || !timetable || !hasAssignedSlots}
+            onClick={() => {
+              if (timetable) {
+                downloadClassTimetablePdf(timetable, { viewMode, selectedDay });
+              }
+            }}
+          />
         </div>
       </div>
 

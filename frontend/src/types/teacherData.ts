@@ -7,9 +7,9 @@ export const subjectCategories: Record<string, string[]> = {
 };
 
 export const schoolClasses = [
-  "6th A",
-  "7th A",
-  "8th A",
-  "9th A",
-  "10th A",
+  "6th",
+  "7th",
+  "8th",
+  "9th",
+  "10th",
 ];

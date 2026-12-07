@@ -42,6 +42,9 @@ public class Notice {
     @Column(name = "target_audience", nullable = false, length = 30)
     private String targetAudience = "BOTH";
 
+    @Column(name = "expiry_date", length = 50)
+    private String expiryDate;
+
     @OneToMany(mappedBy = "notice", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<@Valid NoticeAttachment> attachments = new ArrayList<>();
 
@@ -78,6 +81,11 @@ public class Notice {
         this.targetAudience = (targetAudience != null && !targetAudience.isBlank())
                 ? targetAudience.trim().toUpperCase()
                 : "BOTH";
+    }
+
+    public String getExpiryDate() { return expiryDate; }
+    public void setExpiryDate(String expiryDate) {
+        this.expiryDate = (expiryDate != null && !expiryDate.isBlank()) ? expiryDate.trim() : null;
     }
 
     public List<NoticeAttachment> getAttachments() { return attachments; }

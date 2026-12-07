@@ -40,9 +40,128 @@ export interface SubjectMark {
 }
 
 export interface StudentExamResultView {
+  examId?: number;
   examName: string;
   date: string;
   subjects: SubjectMark[];
+}
+
+export interface ExamPermission {
+  canCreateExam: boolean;
+  classTeacher: boolean;
+  assignedClass: string | null;
+  assignedSection: string | null;
+  classTeacherFor: string | null;
+  message: string;
+}
+
+export interface SubjectPerformance {
+  examId: number;
+  subject: string;
+  maxMarks: number;
+  averageMarks: number;
+  averagePercentage: number;
+  highestMarks: number | null;
+  lowestMarks: number | null;
+  evaluatedCount: number;
+  passedCount: number;
+  failedCount: number;
+  absentCount: number;
+  incompleteCount: number;
+}
+
+export interface PerformanceBucket {
+  label: string;
+  count: number;
+}
+
+export interface ClassPerformanceAnalytics {
+  examName: string;
+  className: string;
+  section: string;
+  examDate: string;
+  totalStudents: number;
+  evaluatedStudents: number;
+  passedCount: number;
+  failedCount: number;
+  absentCount: number;
+  incompleteCount: number;
+  classAveragePercentage: number;
+  highestMarks: number | null;
+  highestTotalMaxMarks: number | null;
+  lowestMarks: number | null;
+  lowestTotalMaxMarks: number | null;
+  passPercentage: number;
+  failPercentage: number;
+  hasMarksData: boolean;
+  subjectWisePerformance: SubjectPerformance[];
+  distribution: PerformanceBucket[];
+}
+
+export interface MeritListEntry {
+  studentId: number;
+  rollNumber: string;
+  studentName: string;
+  className: string;
+  section: string;
+  totalMarksObtained: number;
+  totalMaxMarks: number;
+  percentage: number;
+  overallGrade: string;
+  resultStatus: string;
+  rank: number;
+}
+
+export interface ExcludedStudent {
+  studentId: number;
+  rollNumber: string;
+  studentName: string;
+  reason: 'ABSENT' | 'INCOMPLETE' | 'FAIL';
+  completedSubjects: number;
+  totalSubjects: number;
+}
+
+export interface MeritListResponse {
+  examName: string;
+  className: string;
+  section: string;
+  totalStudents: number;
+  rankedCount: number;
+  absentCount: number;
+  incompleteCount: number;
+  topPerformers: MeritListEntry[];
+  fullMeritList: MeritListEntry[];
+  excludedStudents: ExcludedStudent[];
+}
+
+export interface ReportCardSubject {
+  subject: string;
+  maxMarks: number;
+  marksObtained: number | null;
+  percentage: number | null;
+  grade: string;
+  status: string;
+  remarks: string | null;
+}
+
+export interface ReportCardData {
+  schoolName: string;
+  academicYear: string;
+  studentId: number;
+  studentName: string;
+  rollNumber: string;
+  className: string;
+  section: string;
+  examName: string;
+  examDate: string;
+  subjects: ReportCardSubject[];
+  totalMarksObtained: number;
+  totalMaxMarks: number;
+  overallPercentage: number;
+  overallGrade: string;
+  resultStatus: string;
+  rank: number | null;
+  teacherRemarks: string | null;
 }
 
 async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
@@ -171,4 +290,83 @@ export async function getStudentExamResults(): Promise<StudentExamResultView[]> 
   }
   const data = await response.json();
   return Array.isArray(data) ? data : [];
+}
+
+export async function getExamPermissions(): Promise<ExamPermission> {
+  const response = await fetch(`${EXAM_API_URL}/permissions`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) {
+    return {
+      canCreateExam: false,
+      classTeacher: false,
+      assignedClass: null,
+      assignedSection: null,
+      classTeacherFor: null,
+      message: 'Unable to verify exam creation permissions.',
+    };
+  }
+  return response.json();
+}
+
+export async function getClassPerformanceAnalytics(
+  examName: string,
+  className: string,
+  section: string
+): Promise<ClassPerformanceAnalytics> {
+  const params = new URLSearchParams({ examName, className, section });
+  const response = await fetch(`${EXAM_API_URL}/analytics?${params.toString()}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Unable to load class performance analytics'));
+  }
+  return response.json();
+}
+
+export async function getMeritList(
+  examName: string,
+  className: string,
+  section: string
+): Promise<MeritListResponse> {
+  const params = new URLSearchParams({ examName, className, section });
+  const response = await fetch(`${EXAM_API_URL}/merit-list?${params.toString()}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Unable to load merit list'));
+  }
+  return response.json();
+}
+
+export async function getTeacherReportCard(
+  examName: string,
+  className: string,
+  section: string,
+  studentId: number
+): Promise<ReportCardData> {
+  const params = new URLSearchParams({
+    examName,
+    className,
+    section,
+    studentId: String(studentId),
+  });
+  const response = await fetch(`${EXAM_API_URL}/report-card?${params.toString()}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Unable to load report card'));
+  }
+  return response.json();
+}
+
+export async function getStudentMarksheet(examName: string): Promise<ReportCardData> {
+  const params = new URLSearchParams({ examName });
+  const response = await fetch(`${EXAM_API_URL}/student/marksheet?${params.toString()}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Unable to load marksheet'));
+  }
+  return response.json();
 }

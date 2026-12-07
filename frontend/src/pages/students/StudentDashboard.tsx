@@ -6,6 +6,7 @@ import {
   Award,
   Wallet,
   Megaphone,
+  NotebookPen,
   LogOut,
 } from "lucide-react";
 import EnquiryBanner from "../../components/common/EnquiryBanner";
@@ -52,6 +53,10 @@ export default function StudentDashboard({
           <NavLink to="/student/fees">
             <Wallet size={18} />
             <span>Fees Details</span>
+          </NavLink>
+          <NavLink to="/student/diary">
+            <NotebookPen size={18} />
+            <span>Personal Diary</span>
           </NavLink>
           <NavLink to="/student/notices">
             <Megaphone size={18} />

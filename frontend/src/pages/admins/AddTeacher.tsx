@@ -5,7 +5,7 @@ import { ArrowLeft, UserPlus } from "lucide-react";
 
 import type { Teacher, TeacherFormData } from "../../types/Teacher";
 import { subjectCategories, schoolClasses } from "../../types/teacherData";
-import { createTeacher } from "../../services/teacher";
+import { createTeacher, getTeachers } from "../../services/teacher";
 import "./admins.css";
 
 interface AddTeacherProps {
@@ -60,6 +60,22 @@ function AddTeacher({ onAddTeacher }: AddTeacherProps) {
     }
 
     try {
+      if (form.classTeacherFor) {
+        const existingTeachers = await getTeachers();
+        if (Array.isArray(existingTeachers)) {
+          const assigned = existingTeachers.find(
+            (t: { classTeacherFor?: string }) =>
+              t.classTeacherFor === form.classTeacherFor
+          );
+          if (assigned) {
+            setError(
+              `Class ${form.classTeacherFor} is already assigned to ${assigned.fullName}.`
+            );
+            return;
+          }
+        }
+      }
+
       const savedTeacher = await createTeacher(form as unknown as Record<string, unknown>);
       onAddTeacher(savedTeacher);
       navigate("/admin/teachers");

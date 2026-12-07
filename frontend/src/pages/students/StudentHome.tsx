@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Lock } from "lucide-react";
+import { Award, Lock, Pencil, X } from "lucide-react";
 import { getAuthHeaders } from "../../services/authService";
-import type { StudentHomeData } from "../../types/student";
+import { updateCurrentStudentProfile } from "../../services/studentService";
+import type { StudentHomeData, UpdateStudentProfilePayload } from "../../types/student";
 
 const emptyStudent: StudentHomeData = {
   firstName: "",
@@ -14,12 +15,41 @@ const emptyStudent: StudentHomeData = {
   address: "",
   idNumber: "",
   studentClass: "",
+  classTeacherName: "Not Assigned",
+  representativeRole: "",
 };
+
+const emptyEditForm: UpdateStudentProfilePayload = {
+  firstName: "",
+  lastName: "",
+  phone: "",
+  father: "",
+  mother: "",
+  dob: "",
+  gender: "",
+  address: "",
+};
+
+function getTodayIsoDate(): string {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  return formatter.format(new Date());
+}
 
 export default function StudentHome() {
   const [student, setStudent] = useState<StudentHomeData>(emptyStudent);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState<UpdateStudentProfilePayload>(emptyEditForm);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [profileSuccess, setProfileSuccess] = useState("");
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -48,6 +78,7 @@ export default function StudentHome() {
           setStudent({
             ...emptyStudent,
             ...data,
+            classTeacherName: data.classTeacherName || "Not Assigned",
           });
         }
       })
@@ -72,6 +103,93 @@ export default function StudentHome() {
   }, []);
 
   const fullName = `${student.firstName} ${student.lastName}`.trim();
+  const classTeacherDisplay = student.classTeacherName?.trim() || "Not Assigned";
+  const todayIso = getTodayIsoDate();
+
+  const openEditModal = () => {
+    setEditError("");
+    setProfileSuccess("");
+    setEditForm({
+      firstName: student.firstName || "",
+      lastName: student.lastName || "",
+      phone: student.phone || "",
+      father: student.father || "",
+      mother: student.mother || "",
+      dob: student.dob || "",
+      gender: student.gender || "",
+      address: student.address || "",
+    });
+    setIsEditOpen(true);
+  };
+
+  const handleCancelEdit = () => {
+    if (savingProfile) return;
+    setIsEditOpen(false);
+    setEditError("");
+  };
+
+  const validateEditForm = (form: UpdateStudentProfilePayload): string | null => {
+    if (!form.firstName.trim()) return "First Name is required.";
+    if (!form.lastName.trim()) return "Last Name is required.";
+    if (!form.phone.trim()) return "Phone Number is required.";
+
+    if (!/^[+]?[0-9\s-]{10,20}$/.test(form.phone.trim())) {
+      return "Please enter a valid Phone Number (10 to 15 digits).";
+    }
+    const digitCount = form.phone.replace(/\D/g, "").length;
+    if (digitCount < 10 || digitCount > 15) {
+      return "Phone Number must contain between 10 and 15 digits.";
+    }
+
+    if (!form.father.trim()) return "Father's Name is required.";
+    if (!form.mother.trim()) return "Mother's Name is required.";
+    if (!form.dob.trim()) return "Date of Birth is required.";
+    if (form.dob > todayIso) return "Date of Birth cannot be in the future.";
+    if (!["Male", "Female", "Other"].includes(form.gender)) {
+      return "Please select a valid Gender.";
+    }
+    if (!form.address.trim()) return "Address is required.";
+    return null;
+  };
+
+  const handleProfileSave = async (e: FormEvent) => {
+    e.preventDefault();
+    setEditError("");
+
+    const validationMessage = validateEditForm(editForm);
+    if (validationMessage) {
+      setEditError(validationMessage);
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      const updated = await updateCurrentStudentProfile({
+        firstName: editForm.firstName.trim(),
+        lastName: editForm.lastName.trim(),
+        phone: editForm.phone.trim(),
+        father: editForm.father.trim(),
+        mother: editForm.mother.trim(),
+        dob: editForm.dob.trim(),
+        gender: editForm.gender,
+        address: editForm.address.trim(),
+      });
+
+      setStudent({
+        ...emptyStudent,
+        ...updated,
+        classTeacherName: updated.classTeacherName || "Not Assigned",
+      });
+      setIsEditOpen(false);
+      setProfileSuccess("Personal details updated successfully.");
+    } catch (err) {
+      setEditError(
+        err instanceof Error ? err.message : "Unable to update student details."
+      );
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -152,9 +270,19 @@ export default function StudentHome() {
         </div>
 
         <div className="profile-details">
-          <h2>{loading ? "Loading profile..." : fullName || "Student"}</h2>
+          <div className="profile-name-row">
+            <h2>{loading ? "Loading profile..." : fullName || "Student"}</h2>
+            {student.representativeRole && (
+              <span className="profile-role-badge">
+                <Award size={14} />
+                <span>{student.representativeRole}</span>
+              </span>
+            )}
+          </div>
           <p>
             {student.studentClass ? `Class: ${student.studentClass}` : "Student Profile"}
+            {" | "}
+            Class Teacher: {classTeacherDisplay}
           </p>
           <span className="profile-id">
             ID: {student.idNumber || "—"}
@@ -164,7 +292,24 @@ export default function StudentHome() {
 
       {/* Student Information */}
       <div className="student-info-section">
-        <h2>Personal Information</h2>
+        <div className="info-section-header">
+          <h2>Personal Information</h2>
+          <button
+            type="button"
+            className="profile-edit-btn"
+            onClick={openEditModal}
+            disabled={loading || !!error}
+          >
+            <Pencil size={15} />
+            <span>Edit</span>
+          </button>
+        </div>
+
+        {profileSuccess && (
+          <div className="password-alert password-alert-success" role="status">
+            {profileSuccess}
+          </div>
+        )}
 
         <div className="info-grid">
           <div className="info-item">
@@ -188,12 +333,12 @@ export default function StudentHome() {
           </div>
 
           <div className="info-item">
-            <span>Father Name</span>
+            <span>Father&apos;s Name</span>
             <strong>{student.father || "—"}</strong>
           </div>
 
           <div className="info-item">
-            <span>Mother Name</span>
+            <span>Mother&apos;s Name</span>
             <strong>{student.mother || "—"}</strong>
           </div>
 
@@ -212,12 +357,199 @@ export default function StudentHome() {
             <strong>{student.studentClass || "—"}</strong>
           </div>
 
+          <div className="info-item">
+            <span>Class Teacher</span>
+            <strong>{classTeacherDisplay}</strong>
+          </div>
+
           <div className="info-item full-width">
             <span>Address</span>
             <strong>{student.address || "—"}</strong>
           </div>
         </div>
       </div>
+
+      {/* Edit Student Details Modal */}
+      {isEditOpen && (
+        <div
+          className="student-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-student-modal-title"
+        >
+          <div className="student-modal">
+            <div className="student-modal-header">
+              <div>
+                <h2 id="edit-student-modal-title">Edit Personal Information</h2>
+                <p>
+                  Only basic personal details can be updated. Student ID, Class, and Class Teacher are read-only.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="student-modal-close"
+                onClick={handleCancelEdit}
+                disabled={savingProfile}
+                aria-label="Close edit form"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {editError && (
+              <div className="password-alert password-alert-error" role="alert">
+                {editError}
+              </div>
+            )}
+
+            <form className="student-edit-form" onSubmit={handleProfileSave}>
+              <div className="student-edit-grid">
+                <div className="password-field">
+                  <label htmlFor="edit-first-name">First Name</label>
+                  <input
+                    id="edit-first-name"
+                    type="text"
+                    value={editForm.firstName}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, firstName: e.target.value }))
+                    }
+                    maxLength={100}
+                    disabled={savingProfile}
+                    required
+                  />
+                </div>
+
+                <div className="password-field">
+                  <label htmlFor="edit-last-name">Last Name</label>
+                  <input
+                    id="edit-last-name"
+                    type="text"
+                    value={editForm.lastName}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, lastName: e.target.value }))
+                    }
+                    maxLength={100}
+                    disabled={savingProfile}
+                    required
+                  />
+                </div>
+
+                <div className="password-field">
+                  <label htmlFor="edit-phone">Phone Number</label>
+                  <input
+                    id="edit-phone"
+                    type="tel"
+                    value={editForm.phone}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, phone: e.target.value }))
+                    }
+                    maxLength={30}
+                    disabled={savingProfile}
+                    required
+                  />
+                </div>
+
+                <div className="password-field">
+                  <label htmlFor="edit-dob">Date of Birth</label>
+                  <input
+                    id="edit-dob"
+                    type="date"
+                    value={editForm.dob}
+                    max={todayIso}
+                    min="1950-01-01"
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, dob: e.target.value }))
+                    }
+                    disabled={savingProfile}
+                    required
+                  />
+                </div>
+
+                <div className="password-field">
+                  <label htmlFor="edit-father">Father&apos;s Name</label>
+                  <input
+                    id="edit-father"
+                    type="text"
+                    value={editForm.father}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, father: e.target.value }))
+                    }
+                    maxLength={150}
+                    disabled={savingProfile}
+                    required
+                  />
+                </div>
+
+                <div className="password-field">
+                  <label htmlFor="edit-mother">Mother&apos;s Name</label>
+                  <input
+                    id="edit-mother"
+                    type="text"
+                    value={editForm.mother}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, mother: e.target.value }))
+                    }
+                    maxLength={150}
+                    disabled={savingProfile}
+                    required
+                  />
+                </div>
+
+                <div className="password-field full-width-field">
+                  <label htmlFor="edit-gender">Gender</label>
+                  <select
+                    id="edit-gender"
+                    value={editForm.gender}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, gender: e.target.value }))
+                    }
+                    disabled={savingProfile}
+                    required
+                  >
+                    <option value="">Select gender</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div className="password-field full-width-field">
+                  <label htmlFor="edit-address">Address</label>
+                  <textarea
+                    id="edit-address"
+                    rows={3}
+                    value={editForm.address}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, address: e.target.value }))
+                    }
+                    maxLength={1000}
+                    disabled={savingProfile}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="student-modal-actions">
+                <button
+                  type="button"
+                  className="student-btn-secondary"
+                  onClick={handleCancelEdit}
+                  disabled={savingProfile}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="password-submit-btn"
+                  disabled={savingProfile}
+                >
+                  {savingProfile ? "Saving Changes..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Password Management */}
       <div className="student-info-section password-management-section">

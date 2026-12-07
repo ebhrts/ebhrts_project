@@ -10,6 +10,11 @@ export const StudentDirectory: React.FC = () => {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [selectedClass, setSelectedClass] = useState("All");
+  const [selectedGender, setSelectedGender] = useState("All");
+  const [selectedStatus, setSelectedStatus] = useState("All");
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
   const [approvingId, setApprovingId] = useState<string | number | null>(null);
   const [viewStudent, setViewStudent] = useState<Student | null>(null);
   const [editStudent, setEditStudent] = useState<Student | null>(null);
@@ -41,18 +46,56 @@ export const StudentDirectory: React.FC = () => {
       });
   }, []);
 
+  const classOptions = useMemo(() => {
+    const classes = new Set<string>();
+    students.forEach((s) => {
+      if (s.studentClass) classes.add(s.studentClass);
+    });
+    return Array.from(classes).sort();
+  }, [students]);
+
   const filteredStudents = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return students;
     return students.filter((s) => {
       const fullName = `${s.firstName} ${s.lastName}`.toLowerCase();
-      return (
+      const matchesSearch =
+        !query ||
         fullName.includes(query) ||
-        String(s.idCardNumber || "").includes(query) ||
-        String(s.id || "").includes(query)
-      );
+        String(s.idCardNumber || "").toLowerCase().includes(query) ||
+        String(s.id || "").toLowerCase().includes(query);
+
+      const matchesClass =
+        selectedClass === "All" || s.studentClass === selectedClass;
+
+      const matchesGender =
+        selectedGender === "All" ||
+        (s.gender || "").toLowerCase() === selectedGender.toLowerCase();
+
+      const statusText = (s as Student & { status?: string }).status || "Pending";
+      const matchesStatus =
+        selectedStatus === "All" ||
+        statusText.toLowerCase() === selectedStatus.toLowerCase();
+
+      return matchesSearch && matchesClass && matchesGender && matchesStatus;
     });
-  }, [students, search]);
+  }, [students, search, selectedClass, selectedGender, selectedStatus]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, selectedClass, selectedGender, selectedStatus]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedStudents = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredStudents.slice(start, start + PAGE_SIZE);
+  }, [filteredStudents, currentPage]);
 
   return (
     <div className="page-container">
@@ -74,8 +117,24 @@ export const StudentDirectory: React.FC = () => {
         </button>
       </div>
 
-      <div className="toolbar">
-        <div className="search-box">
+      <div
+        className="toolbar"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          flexWrap: "wrap",
+        }}
+      >
+        <div
+          className="search-box"
+          style={{
+            flex: "0 0 48%",
+            maxWidth: "48%",
+            minWidth: "240px",
+          }}
+        >
           <Search size={18} />
           <input
             type="text"
@@ -83,6 +142,78 @@ export const StudentDirectory: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            flex: "1 1 auto",
+            justifyContent: "flex-end",
+            flexWrap: "wrap",
+          }}
+        >
+          <select
+            aria-label="Filter by Class"
+            value={selectedClass}
+            onChange={(e) => setSelectedClass(e.target.value)}
+            style={{
+              padding: "9px 12px",
+              borderRadius: "8px",
+              border: "1px solid #e2e8f0",
+              background: "#fff",
+              fontSize: "14px",
+              color: "#334155",
+              cursor: "pointer",
+            }}
+          >
+            <option value="All">All Classes</option>
+            {classOptions.map((cls) => (
+              <option key={cls} value={cls}>
+                {cls}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Gender"
+            value={selectedGender}
+            onChange={(e) => setSelectedGender(e.target.value)}
+            style={{
+              padding: "9px 12px",
+              borderRadius: "8px",
+              border: "1px solid #e2e8f0",
+              background: "#fff",
+              fontSize: "14px",
+              color: "#334155",
+              cursor: "pointer",
+            }}
+          >
+            <option value="All">All Genders</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+          </select>
+
+          <select
+            aria-label="Filter by Status"
+            value={selectedStatus}
+            onChange={(e) => setSelectedStatus(e.target.value)}
+            style={{
+              padding: "9px 12px",
+              borderRadius: "8px",
+              border: "1px solid #e2e8f0",
+              background: "#fff",
+              fontSize: "14px",
+              color: "#334155",
+              cursor: "pointer",
+            }}
+          >
+            <option value="All">All Statuses</option>
+            <option value="Approved">Approved</option>
+            <option value="Pending">Pending</option>
+            <option value="Rejected">Rejected</option>
+          </select>
         </div>
       </div>
 
@@ -107,8 +238,8 @@ export const StudentDirectory: React.FC = () => {
                     Loading student records...
                   </td>
                 </tr>
-              ) : filteredStudents.length > 0 ? (
-                filteredStudents.map((student, index) => {
+              ) : paginatedStudents.length > 0 ? (
+                paginatedStudents.map((student, index) => {
                   const statusText = (student as Student & { status?: string }).status || "Pending";
                   const isApproved = statusText.toLowerCase() === "approved";
                   const isRejected = statusText.toLowerCase() === "rejected";
@@ -289,10 +420,84 @@ export const StudentDirectory: React.FC = () => {
         </div>
       </div>
 
-      <div className="table-footer-meta">
+      <div
+        className="table-footer-meta"
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "10px",
+        }}
+      >
         <span>
-          Showing {filteredStudents.length} of {students.length} students
+          {filteredStudents.length === 0
+            ? "Showing 0 students"
+            : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(
+                currentPage * PAGE_SIZE,
+                filteredStudents.length
+              )} of ${filteredStudents.length} students`}
         </span>
+
+        {totalPages > 1 && (
+          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <button
+              type="button"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              style={{
+                padding: "6px 12px",
+                borderRadius: "6px",
+                border: "1px solid #e2e8f0",
+                background: currentPage === 1 ? "#f8fafc" : "#ffffff",
+                color: currentPage === 1 ? "#94a3b8" : "#334155",
+                fontSize: "13px",
+                fontWeight: 500,
+                cursor: currentPage === 1 ? "not-allowed" : "pointer",
+              }}
+            >
+              Previous
+            </button>
+
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+              <button
+                key={page}
+                type="button"
+                onClick={() => setCurrentPage(page)}
+                style={{
+                  padding: "6px 11px",
+                  borderRadius: "6px",
+                  border: page === currentPage ? "1px solid #4f46e5" : "1px solid #e2e8f0",
+                  background: page === currentPage ? "#4f46e5" : "#ffffff",
+                  color: page === currentPage ? "#ffffff" : "#334155",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                {page}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              disabled={currentPage === totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              style={{
+                padding: "6px 12px",
+                borderRadius: "6px",
+                border: "1px solid #e2e8f0",
+                background: currentPage === totalPages ? "#f8fafc" : "#ffffff",
+                color: currentPage === totalPages ? "#94a3b8" : "#334155",
+                fontSize: "13px",
+                fontWeight: 500,
+                cursor: currentPage === totalPages ? "not-allowed" : "pointer",
+              }}
+            >
+              Next
+            </button>
+          </div>
+        )}
       </div>
 
       {viewStudent && (

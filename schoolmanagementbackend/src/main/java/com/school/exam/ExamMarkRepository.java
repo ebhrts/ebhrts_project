@@ -12,6 +12,8 @@ public interface ExamMarkRepository extends JpaRepository<ExamMark, Long> {
 
     List<ExamMark> findByExamId(Long examId);
 
+    List<ExamMark> findByExamIdIn(List<Long> examIds);
+
     List<ExamMark> findByStudentId(Long studentId);
 
     List<ExamMark> findByExamIdAndStudentId(

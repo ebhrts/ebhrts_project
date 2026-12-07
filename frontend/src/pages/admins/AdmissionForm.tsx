@@ -29,6 +29,8 @@ export const AdmissionForm: React.FC = () => {
     if (!form.dateOfBirth) errs.dateOfBirth = "Date of birth is required";
     if (!form.gender) errs.gender = "Gender is required";
     if (!form.idCardNumber || form.idCardNumber <= 0) errs.idCardNumber = "ID card is required";
+
+
     else if (!/^\d{6}$/.test(String(form.idCardNumber)))
       errs.idCardNumber = "Enter a valid 6-digit ID card";
     if (!form.password) errs.password = "Password is required";

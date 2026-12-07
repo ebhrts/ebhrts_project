@@ -5,6 +5,7 @@ import LandingPage from './pages/public/LandingPage';
 import Login from './pages/auth/Login';
 
 import StudentHome from './pages/students/StudentHome';
+import StudentDiary from './pages/students/StudentDiary';
 import AdminTimetable from './pages/timetable/AdminTimetable';
 import StudentTimetable from './pages/timetable/StudentTimetable';
 import StudentAttendance from './pages/attendance/StudentAttendance';
@@ -137,6 +138,7 @@ export const App: React.FC = () => {
       venue: newNotice.venue,
       targetAudience: newNotice.targetAudience ?? 'BOTH',
       publishedDate: newNotice.publishedDate,
+      expiryDate: newNotice.expiryDate,
       attachments: newNotice.attachments,
     };
     const savedNotice = await createNotice(noticePayload);
@@ -214,6 +216,7 @@ export const App: React.FC = () => {
               <Route path="timetable" element={<StudentTimetable />} />
               <Route path="attendance" element={<StudentAttendance />} />
               <Route path="fees" element={<StudentFees />} />
+              <Route path="diary" element={<StudentDiary />} />
               <Route path="results" element={<StudentExamsResults />} />
             </Route>
           </Route>
