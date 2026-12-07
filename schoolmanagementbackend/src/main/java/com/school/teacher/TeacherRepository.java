@@ -16,6 +16,7 @@ public interface TeacherRepository extends JpaRepository<Teacher, Long> {
     List<Teacher> findByActiveTrueOrderByIdAsc();
     Optional<Teacher> findByIdAndActiveTrue(Long id);
     Optional<Teacher> findByEmployeeCode(String employeeCode);
+    Optional<Teacher> findFirstByClassTeacherForIgnoreCaseAndActiveTrue(String classTeacherFor);
     Optional<Teacher> findByEmployeeCodeIgnoreCase(String employeeCode);
     Optional<Teacher> findByEmailIgnoreCase(String email);
     Optional<Teacher> findByUserId(Long userId);

@@ -73,7 +73,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           setPendingCount(count);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [location.pathname]);
 
   const handleLogout = () => {
@@ -101,7 +101,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             <School size={28} className="logo-icon" />
           </div>
           <div className="logo-text">
-            <h2>EduSchool</h2>
+            <h2>ABC School</h2>
             <p>Admin Portal </p>
           </div>
           {/* Mobile Close Button */}
@@ -180,10 +180,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             <ShieldCheck size={16} color="#34d399" />
             <div>
               <p className="system-status-title">School Portal Online</p>
-              <span className="system-status-subtitle">Grades: Nursery to Class 10</span>
+              <span className="system-status-subtitle">Grades: Class 6 to Class 10</span>
             </div>
           </div>
-          <div className="footer-version">v2.0.0 • Admin Portal</div>
+          <div className="footer-version">Admin Portal</div>
         </div>
       </aside>
     </>

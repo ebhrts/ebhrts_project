@@ -87,6 +87,16 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
       return;
     }
 
+    if (form.classTeacherFor) {
+      const assigned = teachers.find(
+        (t) => t.id !== teacher.id && t.classTeacherFor === form.classTeacherFor
+      );
+      if (assigned) {
+        setError(`Class ${form.classTeacherFor} is already assigned to ${assigned.fullName}.`);
+        return;
+      }
+    }
+
     try {
       await updateTeacher(teacher.id, form as unknown as Record<string, unknown>);
       onUpdateTeacher(teacher.id, form);

@@ -397,6 +397,8 @@
 }
 
 .teacher-card {
+  display: flex;
+  flex-direction: column;
   padding: 20px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -510,6 +512,7 @@
 }
 
 .view-profile-btn {
+  margin-top: auto;
   width: 100%;
   padding: 9px 12px;
   border: 1px solid #4f46e5;
