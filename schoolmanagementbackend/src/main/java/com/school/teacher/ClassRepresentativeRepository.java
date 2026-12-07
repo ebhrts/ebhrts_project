@@ -7,4 +7,5 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface ClassRepresentativeRepository extends JpaRepository<ClassRepresentative, Long> {
     List<ClassRepresentative> findByClassNameIgnoreCase(String className);
+    List<ClassRepresentative> findByStudentIdOrderByIdDesc(Long studentId);
 }

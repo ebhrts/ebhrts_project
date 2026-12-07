@@ -9,6 +9,19 @@ export interface StudentHomeData {
   address: string;
   idNumber: string;
   studentClass: string;
+  classTeacherName: string;
+  representativeRole?: string;
+}
+
+export interface UpdateStudentProfilePayload {
+  firstName: string;
+  lastName: string;
+  phone: string;
+  father: string;
+  mother: string;
+  dob: string;
+  gender: string;
+  address: string;
 }
 
 export interface Student {
