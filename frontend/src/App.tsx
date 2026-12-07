@@ -138,6 +138,7 @@ export const App: React.FC = () => {
       venue: newNotice.venue,
       targetAudience: newNotice.targetAudience ?? 'BOTH',
       publishedDate: newNotice.publishedDate,
+      expiryDate: newNotice.expiryDate,
       attachments: newNotice.attachments,
     };
     const savedNotice = await createNotice(noticePayload);

@@ -30,11 +30,34 @@ const CATEGORIES: { label: string; value: Category }[] = [
   { label: 'Event', value: 'EVENT' },
   { label: 'Academic', value: 'ACADEMIC' },
   { label: 'Examination', value: 'EXAM' },
+  { label: 'Board Exam Notice', value: 'BOARD_EXAM' },
+  { label: 'Results Announcement', value: 'RESULTS' },
+  { label: 'Workshop / Seminar', value: 'WORKSHOP' },
+  { label: 'Cultural Event', value: 'CULTURAL' },
+  { label: 'Annual Day', value: 'ANNUAL_DAY' },
+  { label: 'Science Exhibition', value: 'SCIENCE_EXHIBITION' },
   { label: 'Holiday', value: 'HOLIDAY' },
   { label: 'Sports', value: 'SPORTS' },
   { label: 'Fees & Finance', value: 'FEES' },
   { label: 'General Circular', value: 'GENERAL' },
 ];
+
+const PERMANENT_CATEGORIES: Category[] = [
+  'ACADEMIC',
+  'EXAM',
+  'BOARD_EXAM',
+  'RESULTS',
+  'FEES',
+];
+
+const getDefaultExpiryDate = (): string => {
+  const date = new Date();
+  date.setDate(date.getDate() + 60);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 const TARGET_AUDIENCES: { label: string; shortLabel: string; value: TargetAudience }[] = [
   { label: 'Both (Students & Teachers)', shortLabel: 'All (Both)', value: 'BOTH' },
@@ -67,6 +90,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<Category>('EVENT');
   const [targetAudience, setTargetAudience] = useState<TargetAudience>('BOTH');
+  const [expiryDate, setExpiryDate] = useState<string>(getDefaultExpiryDate());
   const [venue, setVenue] = useState('');
   const [content, setContent] = useState('');
   const [attachedFileName, setAttachedFileName] = useState('');
@@ -105,6 +129,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
     setTitle('');
     setCategory('EVENT');
     setTargetAudience('BOTH');
+    setExpiryDate(getDefaultExpiryDate());
     setVenue('');
     setContent('');
     setAttachedFile(null);
@@ -125,6 +150,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
     setTitle(notice.title);
     setCategory(notice.category);
     setTargetAudience(notice.targetAudience ?? 'BOTH');
+    setExpiryDate(notice.expiryDate ?? getDefaultExpiryDate());
     setVenue(notice.venue || '');
     setContent(notice.content);
     const firstAttachment = notice.attachments?.[0] ?? null;
@@ -186,6 +212,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
         attachments = [existingAttachment];
       }
 
+      const isPermanent = PERMANENT_CATEGORIES.includes(category);
       const noticePayload: Notice = {
         id: editingId ?? Date.now(),
         title: title.trim(),
@@ -197,6 +224,7 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
           editingId !== null && editingPublishedDate
             ? editingPublishedDate
             : getCurrentDate(),
+        expiryDate: isPermanent ? undefined : expiryDate || getDefaultExpiryDate(),
         attachments,
       };
 
@@ -259,6 +287,11 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
                       <span className="admin-notice-date">
                         Published: {notice.publishedDate}
                         {notice.venue ? ` • ${notice.venue}` : ''}
+                        {PERMANENT_CATEGORIES.includes(notice.category)
+                          ? ' • Permanent'
+                          : notice.expiryDate
+                            ? ` • Expires: ${notice.expiryDate}`
+                            : ''}
                       </span>
                     </div>
                   </div>
@@ -378,6 +411,29 @@ export const CreateNotice: React.FC<CreateNoticeProps> = ({
                   </select>
                 </div>
               </div>
+
+              {!PERMANENT_CATEGORIES.includes(category) ? (
+                <div className="input-group">
+                  <label htmlFor="expiryDate">
+                    Expiry Date (Auto-deletes after this date)
+                  </label>
+                  <input
+                    id="expiryDate"
+                    type="date"
+                    className="pro-input"
+                    min={getCurrentDate()}
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className="input-group">
+                  <label>Retention Policy</label>
+                  <p style={{ fontSize: '0.85rem', color: '#15803d', margin: '4px 0 0' }}>
+                    Permanent category — this notice will not be auto-deleted.
+                  </p>
+                </div>
+              )}
 
               {category === 'EVENT' && (
                 <div className="input-group venue-group animate-slide-down">
