@@ -100,6 +100,9 @@ public class TeacherController {
         if (response == null) {
             return ResponseEntity.notFound().build();
         }
+        if (response.getClassTeacherFor() == null || response.getClassTeacherFor().isBlank()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         return ResponseEntity.ok(response);
     }
 }

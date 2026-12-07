@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useOutletContext, useParams, useLocation } from 'react-router-dom';
 
 import LandingPage from './pages/public/LandingPage';
 import Login from './pages/auth/Login';
@@ -36,6 +36,18 @@ import TeacherTimetable from './pages/timetable/TeacherTimetable';
 
 const StudentDashboard = lazy(() => import('./pages/students/StudentDashboard'));
 const TeacherDashboard = lazy(() => import('./pages/teachers/TeacherDashboard'));
+import type { TeacherOutletContext } from './pages/teachers/TeacherDashboard';
+
+const ClassTeacherOnlyRoute: React.FC = () => {
+  const { isClassTeacher, teacherChecked } = useOutletContext<TeacherOutletContext>();
+  if (!teacherChecked) {
+    return null;
+  }
+  if (!isClassTeacher) {
+    return <Navigate to="/teacher" replace />;
+  }
+  return <Outlet />;
+};
 
 import MainLayout from './components/layout/MainLayout';
 import ProtectedRoute from './components/common/ProtectedRoute';
@@ -212,11 +224,13 @@ export const App: React.FC = () => {
               element={<TeacherDashboard unreadNoticeCount={teacherUnreadCount} />}
             >
               <Route index element={<TeacherHome />} />
-              <Route path="students" element={<TeacherClassStudents />} />
               <Route path="schedule" element={<TeacherTimetable />} />
-              <Route path="attendance" element={<StudentAttendanceEdit />} />
-              <Route path="fees" element={<TeacherFees />} />
-              <Route path="exams" element={<StudentExamEdit />} />
+              <Route element={<ClassTeacherOnlyRoute />}>
+                <Route path="students" element={<TeacherClassStudents />} />
+                <Route path="attendance" element={<StudentAttendanceEdit />} />
+                <Route path="fees" element={<TeacherFees />} />
+                <Route path="exams" element={<StudentExamEdit />} />
+              </Route>
               <Route
                 path="notices"
                 element={
