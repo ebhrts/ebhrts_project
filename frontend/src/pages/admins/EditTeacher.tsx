@@ -5,6 +5,7 @@ import { ArrowLeft, Save } from "lucide-react";
 
 import type { Teacher, TeacherFormData } from "../../types/Teacher";
 import { subjectCategories, schoolClasses } from "../../types/teacherData";
+import { updateTeacher } from "../../services/teacher";
 import "./admins.css";
 
 interface EditTeacherProps {
@@ -18,29 +19,29 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
 
   const teacher = teachers.find((item) => item.id === Number(id));
 
-  const [form, setForm] = useState<TeacherFormData>(() =>
-    teacher
-      ? {
-          employeeCode: teacher.employeeCode,
-          fullName: teacher.fullName,
-          email: teacher.email,
-          phone: teacher.phone,
-          qualification: teacher.qualification,
-          subjects: [...teacher.subjects],
-          classTeacherFor: teacher.classTeacherFor,
-          password: teacher.password,
-        }
-      : {
-          employeeCode: "",
-          fullName: "",
-          email: "",
-          phone: "",
-          qualification: "",
-          subjects: [],
-          classTeacherFor: "",
-          password: "",
-        }
-  );
+  const initialForm: TeacherFormData = teacher
+    ? {
+        employeeCode: teacher.employeeCode,
+        fullName: teacher.fullName,
+        email: teacher.email,
+        phone: teacher.phone,
+        qualification: teacher.qualification,
+        subjects: [...(teacher.subjects || [])],
+        classTeacherFor: teacher.classTeacherFor ?? "",
+        password: "",
+      }
+    : {
+        employeeCode: "",
+        fullName: "",
+        email: "",
+        phone: "",
+        qualification: "",
+        subjects: [],
+        classTeacherFor: "",
+        password: "",
+      };
+
+  const [form, setForm] = useState<TeacherFormData>(initialForm);
 
   const [error, setError] = useState("");
 
@@ -77,7 +78,7 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
     }));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
 
@@ -86,8 +87,13 @@ function EditTeacher({ teachers, onUpdateTeacher }: EditTeacherProps) {
       return;
     }
 
-    onUpdateTeacher(teacher.id, form);
-    navigate(`/admin/teachers/${teacher.id}`);
+    try {
+      await updateTeacher(teacher.id, form as unknown as Record<string, unknown>);
+      onUpdateTeacher(teacher.id, form);
+      navigate(`/admin/teachers/${teacher.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update teacher");
+    }
   };
 
   return (

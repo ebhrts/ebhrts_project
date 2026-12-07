@@ -3,6 +3,7 @@ package com.school.notice;
 import jakarta.persistence.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +18,7 @@ public class Notice {
 
     @NotBlank(message = "Notice title is required")
     @Size(min = 3, max = 150, message = "Title must be between 3 and 150 characters")
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false, length = 150)
     private String title;
 
     @NotBlank(message = "Notice content is required")
@@ -36,6 +37,10 @@ public class Notice {
     @NotBlank(message = "Published date is required")
     @Column(name = "published_date", nullable = false, length = 50)
     private String publishedDate;
+
+    @Pattern(regexp = "^(STUDENT|TEACHER|BOTH)$", message = "Target audience must be STUDENT, TEACHER, or BOTH")
+    @Column(name = "target_audience", nullable = false, length = 30)
+    private String targetAudience = "BOTH";
 
     @OneToMany(mappedBy = "notice", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<@Valid NoticeAttachment> attachments = new ArrayList<>();
@@ -67,6 +72,13 @@ public class Notice {
 
     public String getPublishedDate() { return publishedDate; }
     public void setPublishedDate(String publishedDate) { this.publishedDate = publishedDate; }
+
+    public String getTargetAudience() { return targetAudience; }
+    public void setTargetAudience(String targetAudience) {
+        this.targetAudience = (targetAudience != null && !targetAudience.isBlank())
+                ? targetAudience.trim().toUpperCase()
+                : "BOTH";
+    }
 
     public List<NoticeAttachment> getAttachments() { return attachments; }
     public void setAttachments(List<NoticeAttachment> attachments) {

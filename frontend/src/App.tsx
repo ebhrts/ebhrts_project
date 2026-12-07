@@ -1,10 +1,11 @@
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useOutletContext, useParams, useLocation } from 'react-router-dom';
 
 import LandingPage from './pages/public/LandingPage';
 import Login from './pages/auth/Login';
 
 import StudentHome from './pages/students/StudentHome';
+import AdminTimetable from './pages/timetable/AdminTimetable';
 import StudentTimetable from './pages/timetable/StudentTimetable';
 import StudentAttendance from './pages/attendance/StudentAttendance';
 import StudentAttendanceEdit from './pages/attendance/StudentAttendanceEdit';
@@ -22,7 +23,7 @@ import {
 } from './services/noticeApi';
 import { getTeachers } from './services/teacher';
 import type { Notice } from './types/notice';
-import type { Teacher, TeacherFormData } from './types/Teacher';
+import type { Teacher } from './types/Teacher';
 import {
   countUnreadNotices,
   saveSeenNoticeIds,
@@ -30,10 +31,23 @@ import {
 } from './utils/noticeBadge';
 
 import TeacherHome from './pages/teachers/TeacherHome';
+import TeacherClassStudents from './pages/teachers/TeacherClassStudents';
 import TeacherTimetable from './pages/timetable/TeacherTimetable';
 
 const StudentDashboard = lazy(() => import('./pages/students/StudentDashboard'));
 const TeacherDashboard = lazy(() => import('./pages/teachers/TeacherDashboard'));
+import type { TeacherOutletContext } from './pages/teachers/TeacherDashboard';
+
+const ClassTeacherOnlyRoute: React.FC = () => {
+  const { isClassTeacher, teacherChecked } = useOutletContext<TeacherOutletContext>();
+  if (!teacherChecked) {
+    return null;
+  }
+  if (!isClassTeacher) {
+    return <Navigate to="/teacher" replace />;
+  }
+  return <Outlet />;
+};
 
 import MainLayout from './components/layout/MainLayout';
 import ProtectedRoute from './components/common/ProtectedRoute';
@@ -50,9 +64,6 @@ import StudentProfile from './pages/students/StudentProfile';
 const TeacherProfileRoute: React.FC<{ teachers: Teacher[] }> = ({ teachers }) => {
   const { id } = useParams<{ id: string }>();
   const teacher = teachers.find((t) => t.id === Number(id));
-  if (!teacher) {
-    return <Navigate to="/admin/teachers" replace />;
-  }
   return <TeacherProfile teacher={teacher} />;
 };
 
@@ -84,7 +95,9 @@ export const App: React.FC = () => {
       });
   }, []);
 
-  useEffect(() => {
+  const refreshTeachers = useCallback(() => {
+    const role = localStorage.getItem('userRole');
+    if (!localStorage.getItem('token') || role === 'STUDENT') return;
     getTeachers()
       .then((data) => {
         if (Array.isArray(data)) setTeachers(data);
@@ -94,15 +107,22 @@ export const App: React.FC = () => {
       });
   }, []);
 
-  const handleAddTeacher = (data: TeacherFormData) => {
-    const nextId = teachers.length ? Math.max(...teachers.map((t) => t.id)) + 1 : 1;
-    setTeachers((prev) => [...prev, { id: nextId, ...data }]);
+  const refreshOnAuth = useCallback(() => {
+    refreshNotices();
+    refreshTeachers();
+  }, [refreshNotices, refreshTeachers]);
+
+  const handleAddTeacher = (savedTeacher: Teacher) => {
+    setTeachers((prev) => [...prev, savedTeacher]);
   };
 
-  const handleUpdateTeacher = (id: number, data: TeacherFormData) => {
-    setTeachers((prev) =>
-      prev.map((t) => (t.id === id ? { id, ...data } : t))
-    );
+  const handleUpdateTeacher = (savedTeacher: Teacher) => {
+    setTeachers((prev) => {
+      const exists = prev.some((t) => t.id === savedTeacher.id);
+      return exists
+        ? prev.map((t) => (t.id === savedTeacher.id ? savedTeacher : t))
+        : [...prev, savedTeacher];
+    });
   };
 
   const handleDeleteTeacher = (id: number) => {
@@ -110,51 +130,36 @@ export const App: React.FC = () => {
   };
 
   const handleAddNotice = async (newNotice: Notice) => {
-    try {
-      const noticePayload: Omit<Notice, 'id'> = {
-        title: newNotice.title,
-        content: newNotice.content,
-        category: newNotice.category,
-        venue: newNotice.venue,
-        publishedDate: newNotice.publishedDate,
-        attachments: newNotice.attachments,
-      };
-      const savedNotice = await createNotice(noticePayload);
-      setNotices((prev) => [savedNotice, ...prev]);
-    } catch (err) {
-      console.warn('Failed to save to backend, saving in local state:', err);
-      setNotices((prev) => [newNotice, ...prev]);
-    }
+    const noticePayload: Omit<Notice, 'id'> = {
+      title: newNotice.title,
+      content: newNotice.content,
+      category: newNotice.category,
+      venue: newNotice.venue,
+      targetAudience: newNotice.targetAudience ?? 'BOTH',
+      publishedDate: newNotice.publishedDate,
+      attachments: newNotice.attachments,
+    };
+    const savedNotice = await createNotice(noticePayload);
+    setNotices((prev) => [savedNotice, ...prev]);
   };
 
   const handleUpdateNotice = async (updatedNotice: Notice) => {
-    try {
-      const { id, ...noticePayload } = updatedNotice;
-      const savedNotice = await updateNotice(String(id), noticePayload);
-      setNotices((prev) =>
-        prev.map((n) => (n.id === savedNotice.id ? savedNotice : n))
-      );
-    } catch (err) {
-      console.warn('Failed to update on backend, updating in local state:', err);
-      setNotices((prev) =>
-        prev.map((n) => (n.id === updatedNotice.id ? updatedNotice : n))
-      );
-    }
+    const { id, ...noticePayload } = updatedNotice;
+    const savedNotice = await updateNotice(String(id), noticePayload);
+    setNotices((prev) =>
+      prev.map((n) => (n.id === savedNotice.id ? savedNotice : n))
+    );
   };
 
   const handleDeleteNotice = async (id: number) => {
-    try {
-      await deleteNotice(String(id));
-      setNotices((prev) => prev.filter((n) => n.id !== id));
-    } catch (err) {
-      console.warn('Failed to delete on backend, deleting in local state:', err);
-      setNotices((prev) => prev.filter((n) => n.id !== id));
-    }
+    await deleteNotice(String(id));
+    setNotices((prev) => prev.filter((n) => n.id !== id));
   };
 
   const handleMarkNoticesSeen = useCallback(
     (role: NoticeViewerRole) => {
       if (notices.length === 0) return;
+      if (countUnreadNotices(notices, role) === 0) return;
       saveSeenNoticeIds(
         role,
         notices.map((n) => n.id)
@@ -164,6 +169,16 @@ export const App: React.FC = () => {
     [notices]
   );
 
+  const handleMarkStudentNoticesSeen = useCallback(
+    () => handleMarkNoticesSeen('STUDENT'),
+    [handleMarkNoticesSeen]
+  );
+
+  const handleMarkTeacherNoticesSeen = useCallback(
+    () => handleMarkNoticesSeen('TEACHER'),
+    [handleMarkNoticesSeen]
+  );
+
   // Recompute unread counts whenever notices or seen state changes
   void noticeReadVersion;
   const studentUnreadCount = countUnreadNotices(notices, 'STUDENT');
@@ -171,7 +186,7 @@ export const App: React.FC = () => {
 
   return (
     <BrowserRouter>
-      <NoticeSyncOnAuth onRefresh={refreshNotices} />
+      <NoticeSyncOnAuth onRefresh={refreshOnAuth} />
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
         <Routes>
           {/* 1. Public School Landing Page */}
@@ -192,7 +207,7 @@ export const App: React.FC = () => {
                 element={
                   <NoticeBoard
                     notices={notices}
-                    onMarkSeen={() => handleMarkNoticesSeen('STUDENT')}
+                    onMarkSeen={handleMarkStudentNoticesSeen}
                   />
                 }
               />
@@ -211,15 +226,18 @@ export const App: React.FC = () => {
             >
               <Route index element={<TeacherHome />} />
               <Route path="schedule" element={<TeacherTimetable />} />
-              <Route path="attendance" element={<StudentAttendanceEdit />} />
-              <Route path="fees" element={<TeacherFees />} />
-              <Route path="exams" element={<StudentExamEdit />} />
+              <Route element={<ClassTeacherOnlyRoute />}>
+                <Route path="students" element={<TeacherClassStudents />} />
+                <Route path="attendance" element={<StudentAttendanceEdit />} />
+                <Route path="fees" element={<TeacherFees />} />
+                <Route path="exams" element={<StudentExamEdit />} />
+              </Route>
               <Route
                 path="notices"
                 element={
                   <NoticeBoard
                     notices={notices}
-                    onMarkSeen={() => handleMarkNoticesSeen('TEACHER')}
+                    onMarkSeen={handleMarkTeacherNoticesSeen}
                   />
                 }
               />
@@ -232,7 +250,8 @@ export const App: React.FC = () => {
               <Route index element={<AdminDashboard />} />
               <Route path="admission-form" element={<AdmissionForm />} />
               <Route path="details" element={<AdminDetails />} />
-              <Route path="timetable" element={<StudentTimetable />} />
+              {/* Admin Timetable Management */}
+              <Route path="timetable" element={<AdminTimetable />} />
               <Route
                 path="notice-board"
                 element={
@@ -268,21 +287,14 @@ export const App: React.FC = () => {
                 element={
                   <EditTeacher
                     teachers={teachers}
-                    onUpdateTeacher={handleUpdateTeacher}
+                    onUpdateTeacher={(id, data) => handleUpdateTeacher({ id, ...data })}
                   />
                 }
               />
             </Route>
             <Route
               path="/notices/create"
-              element={
-                <CreateNotice
-                  notices={notices}
-                  onAddNotice={handleAddNotice}
-                  onUpdateNotice={handleUpdateNotice}
-                  onDeleteNotice={handleDeleteNotice}
-                />
-              }
+              element={<Navigate to="/admin/notice-board" replace />}
             />
           </Route>
           {/* Catch-all Redirect */}

@@ -9,4 +9,5 @@ export interface AdmissionFormData {
   password: string;
   phoneNumber: number;
   address: string;
+  studentClass: string;
 }

@@ -3,6 +3,16 @@ import { getAuthHeaders } from './authService';
 
 const API_BASE_URL = 'http://localhost:8080/api/notices';
 
+async function buildApiError(response: Response, fallbackPrefix: string): Promise<Error> {
+  const body = await response.json().catch(() => null);
+  const detail =
+    (body && typeof body.message === 'string' && body.message.trim()) ||
+    (body && typeof body.error === 'string' && body.error.trim()) ||
+    response.statusText ||
+    `HTTP ${response.status}`;
+  return new Error(`${fallbackPrefix}: ${detail}`);
+}
+
 // 1. Fetch all notices from Spring Boot
 export const getNotices = async (): Promise<Notice[]> => {
   const response = await fetch(API_BASE_URL, {
@@ -11,7 +21,7 @@ export const getNotices = async (): Promise<Notice[]> => {
     },
   });
   if (!response.ok) {
-    throw new Error(`Failed to fetch notices: ${response.statusText}`);
+    throw await buildApiError(response, 'Failed to fetch notices');
   }
   return response.json();
 };
@@ -30,7 +40,7 @@ export const createNotice = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to create notice: ${response.statusText}`);
+    throw await buildApiError(response, 'Failed to create notice');
   }
 
   return response.json();
@@ -51,7 +61,7 @@ export const updateNotice = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to update notice: ${response.statusText}`);
+    throw await buildApiError(response, 'Failed to update notice');
   }
 
   return response.json();
@@ -67,6 +77,6 @@ export const deleteNotice = async (id: string): Promise<void> => {
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to delete notice: ${response.statusText}`);
+    throw await buildApiError(response, 'Failed to delete notice');
   }
 };

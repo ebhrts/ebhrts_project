@@ -2,6 +2,8 @@ package com.school.notice;
 
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,8 +20,12 @@ public class NoticeController {
     }
 
     @GetMapping
-    public ResponseEntity<List<Notice>> getAllNotices() {
-        return ResponseEntity.ok(noticeService.getAllNotices());
+    public ResponseEntity<List<Notice>> getAllNotices(Authentication authentication) {
+        String role = authentication == null ? null : authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .findFirst()
+                .orElse(null);
+        return ResponseEntity.ok(noticeService.getNoticesForRole(role));
     }
 
     @PostMapping

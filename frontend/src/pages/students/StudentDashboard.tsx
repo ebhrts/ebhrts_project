@@ -8,6 +8,7 @@ import {
   Megaphone,
   LogOut,
 } from "lucide-react";
+import EnquiryBanner from "../../components/common/EnquiryBanner";
 import "./students.css";
 
 interface StudentDashboardProps {
@@ -77,9 +78,12 @@ export default function StudentDashboard({
         </button>
       </aside>
 
-      <main className="student-main">
-        <Outlet />
-      </main>
+      <div className="main-section">
+        <main className="student-main">
+          <Outlet />
+        </main>
+        <EnquiryBanner />
+      </div>
     </div>
   );
 }

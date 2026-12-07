@@ -60,10 +60,12 @@ export interface Attendance {
   studentId: number;
   studentName: string;
   rollNo: string;
-  className: SchoolClass;
+  className: string;
   attendanceDate: string;
   status: AttendanceStatus;
   attendancePercentage: number;
+  totalWorkingDays?: number;
+  presentDays?: number;
 }
 
 /* =========================================

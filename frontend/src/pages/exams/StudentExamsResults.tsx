@@ -1,18 +1,10 @@
 
 import { useEffect, useState } from "react";
+import {
+  getStudentExamResults,
+  type StudentExamResultView,
+} from "../../services/examService";
 import "./exams.css";
-
-type SubjectMark = {
-  subject: string;
-  marks: number;
-  maxMarks: number;
-};
-
-type ExamResult = {
-  examName: string;
-  date: string;
-  subjects: SubjectMark[];
-};
 
 function getGrade(percentage: number) {
   if (percentage >= 90) return "A+";
@@ -25,19 +17,41 @@ function getGrade(percentage: number) {
 }
 
 function StudentExamResults() {
-  const [examResults, setExamResults] = useState<ExamResult[]>([]);
+  const [examResults, setExamResults] = useState<StudentExamResultView[]>([]);
   const [selectedExam, setSelectedExam] = useState(0);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/exams/student")
-      .then((res) => (res.ok ? res.json() : []))
+    getStudentExamResults()
       .then((data) => {
-        if (Array.isArray(data)) setExamResults(data);
+        setExamResults(data);
       })
       .catch(() => {
         // Backend not connected yet
+      })
+      .finally(() => {
+        setLoading(false);
       });
   }, []);
+
+  if (loading) {
+    return (
+      <div className="student-exam-results">
+        <div className="student-result-header">
+          <div>
+            <h1>My Exam Results</h1>
+            <p>View your examination marks and academic performance.</p>
+          </div>
+        </div>
+        <div
+          className="student-result-select-panel"
+          style={{ textAlign: "center", padding: "48px 24px", color: "#64748b" }}
+        >
+          <p style={{ margin: 0 }}>Loading exam results...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (examResults.length === 0) {
     return (

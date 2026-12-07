@@ -193,3 +193,8 @@ CREATE TABLE IF NOT EXISTS timetable_slots (
     CONSTRAINT uq_timetable_class_day_period UNIQUE (class_name, day_of_week, period_number)
 );
 --rollback DROP TABLE IF EXISTS timetable_slots;
+
+--changeset school-admin:new-014-add-target-audience-to-notices
+ALTER TABLE notices
+ADD COLUMN IF NOT EXISTS target_audience VARCHAR(30) NOT NULL DEFAULT 'BOTH';
+--rollback ALTER TABLE notices DROP COLUMN IF EXISTS target_audience;

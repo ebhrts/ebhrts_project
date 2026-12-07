@@ -15,7 +15,6 @@ export interface AdminProfile {
   name: string;
   email: string;
   subject: string;
-  mobile: string;
 }
 
 export interface AdminProfileUpdatePayload {
@@ -105,4 +104,42 @@ export async function getAdmissionById(id: string | number) {
   });
   if (!response.ok) return null;
   return response.json();
+}
+
+export async function updateAdmission(id: string | number, payload: Record<string, unknown>) {
+  const response = await fetch(`${ADMISSIONS_URL}/${id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || 'Failed to update student.');
+  }
+  return data;
+}
+
+export async function approveAdmission(id: string | number) {
+  const response = await fetch(`${ADMISSIONS_URL}/${id}/approve`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || 'Failed to approve admission.');
+  }
+  return data;
+}
+
+export async function deleteAdmission(id: string | number) {
+  const response = await fetch(`${ADMISSIONS_URL}/${id}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) {
+    throw new Error('Failed to delete student.');
+  }
 }
