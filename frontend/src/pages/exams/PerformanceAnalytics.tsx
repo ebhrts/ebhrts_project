@@ -150,10 +150,6 @@ const PerformanceAnalytics: React.FC<PerformanceAnalyticsProps> = ({ exams }) =>
         }
       : { background: "#e2e8f0" };
 
-  const maxBucketCount = analytics
-    ? Math.max(1, ...analytics.distribution.map((b) => b.count))
-    : 1;
-
   return (
     <div className="exam-management-page">
       <div className="exam-page-header">
@@ -382,37 +378,6 @@ const PerformanceAnalytics: React.FC<PerformanceAnalyticsProps> = ({ exams }) =>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          {/* Student Performance Distribution Chart */}
-          <div className="exam-list-card" style={{ marginTop: "25px" }}>
-            <div className="exam-list-header">
-              <div>
-                <h2>Student Performance Distribution</h2>
-                <p>Number of students across percentage brackets</p>
-              </div>
-            </div>
-            <div className="exam-dist-chart">
-              {analytics.distribution.map((bucket) => {
-                const heightPct = Math.round((bucket.count / maxBucketCount) * 100);
-                return (
-                  <div key={bucket.label} className="exam-dist-col">
-                    <span className="exam-dist-count">{bucket.count}</span>
-                    <div className="exam-dist-track">
-                      <div
-                        className="exam-dist-fill"
-                        style={{
-                          height: `${bucket.count > 0 ? Math.max(8, heightPct) : 0}%`,
-                          background:
-                            bucket.label === "Below 35%" ? "#d14343" : "#3157c8",
-                        }}
-                      />
-                    </div>
-                    <span className="exam-dist-label">{bucket.label}</span>
-                  </div>
-                );
-              })}
             </div>
           </div>
         </>

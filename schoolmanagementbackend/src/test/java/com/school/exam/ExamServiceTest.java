@@ -198,16 +198,19 @@ class ExamServiceTest {
         assertEquals(BigDecimal.valueOf(30), analytics.getLowestMarks());
 
         MeritListResponseDto merit = examService.getMeritList("Unit Test 1", "10", "A");
-        assertEquals(3, merit.getFullMeritList().size());
+        assertEquals(2, merit.getFullMeritList().size());
         assertEquals(1, merit.getFullMeritList().get(0).getRank());
         assertEquals(1, merit.getFullMeritList().get(1).getRank());
-        assertEquals(3, merit.getFullMeritList().get(2).getRank());
-        assertEquals(2, merit.getExcludedStudents().size());
+        assertEquals(3, merit.getExcludedStudents().size());
 
         ReportCardDto card = examService.getTeacherReportCard("Unit Test 1", "10", "A", 1L);
         assertEquals("Alice A", card.getStudentName());
         assertEquals(1, card.getRank());
         assertEquals("PASS", card.getResultStatus());
+
+        ReportCardDto failedCard = examService.getTeacherReportCard("Unit Test 1", "10", "A", 3L);
+        assertNull(failedCard.getRank());
+        assertEquals("FAIL", failedCard.getResultStatus());
     }
 
     @Test
@@ -222,5 +225,88 @@ class ExamServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 examService.getStudentMarksheet("R01", "Unit Test 1"));
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+    }
+
+    @Test
+    void class6AndClass7TeachersSeeAndManageOnlyTheirOwnClassAndSection() {
+        Teacher class6Teacher = new Teacher();
+        class6Teacher.setEmployeeCode("T006");
+        class6Teacher.setClassTeacherFor("6th A");
+
+        Teacher class7Teacher = new Teacher();
+        class7Teacher.setEmployeeCode("T007");
+        class7Teacher.setClassTeacherFor("7th A");
+
+        when(teacherService.getTeacherByEmployeeCode("T006")).thenReturn(class6Teacher);
+        when(teacherService.getTeacherByEmployeeCode("T007")).thenReturn(class7Teacher);
+
+        Exam exam6A = new Exam();
+        exam6A.setId(101L);
+        exam6A.setName("Unit Test 1");
+        exam6A.setClassName("6");
+        exam6A.setSection("A");
+        exam6A.setSubject("Mathematics");
+
+        Exam exam6B = new Exam();
+        exam6B.setId(102L);
+        exam6B.setName("Unit Test 1");
+        exam6B.setClassName("6");
+        exam6B.setSection("B");
+        exam6B.setSubject("Mathematics");
+
+        Exam exam7A = new Exam();
+        exam7A.setId(103L);
+        exam7A.setName("Unit Test 1");
+        exam7A.setClassName("7");
+        exam7A.setSection("A");
+        exam7A.setSubject("Science");
+
+        when(examRepository.findAll()).thenReturn(List.of(exam6A, exam6B, exam7A));
+
+        StudentResult res6A = new StudentResult();
+        res6A.setExamId(101L);
+        res6A.setStudentId(601L);
+
+        StudentResult res7A = new StudentResult();
+        res7A.setExamId(103L);
+        res7A.setStudentId(701L);
+
+        when(studentResultRepository.findAll()).thenReturn(List.of(res6A, res7A));
+
+        Authentication auth6 = auth("T006", "ROLE_TEACHER");
+        Authentication auth7 = auth("T007", "ROLE_TEACHER");
+
+        // Test 1: Class 6 Teacher sees only Class 6 Section A exams & results
+        List<Exam> examsFor6 = examService.getExamsForUser(auth6);
+        assertEquals(1, examsFor6.size());
+        assertEquals(101L, examsFor6.get(0).getId());
+
+        List<StudentResult> resultsFor6 = examService.getResultsForUser(auth6);
+        assertEquals(1, resultsFor6.size());
+        assertEquals(101L, resultsFor6.get(0).getExamId());
+
+        assertDoesNotThrow(() -> examService.verifyClassTeacherAuthorization(auth6, "6", "A"));
+        ResponseStatusException c6Create7 = assertThrows(ResponseStatusException.class, () ->
+                examService.verifyClassTeacherAuthorization(auth6, "7", "A"));
+        assertEquals(HttpStatus.FORBIDDEN, c6Create7.getStatusCode());
+
+        // Test 2: Class 7 Teacher sees only Class 7 Section A exams & results
+        List<Exam> examsFor7 = examService.getExamsForUser(auth7);
+        assertEquals(1, examsFor7.size());
+        assertEquals(103L, examsFor7.get(0).getId());
+
+        List<StudentResult> resultsFor7 = examService.getResultsForUser(auth7);
+        assertEquals(1, resultsFor7.size());
+        assertEquals(103L, resultsFor7.get(0).getExamId());
+
+        assertDoesNotThrow(() -> examService.verifyClassTeacherAuthorization(auth7, "7", "A"));
+
+        // Class 7 Teacher attempting to access Class 6 student's marks gets 403 Forbidden
+        when(jdbcTemplate.queryForList("SELECT * FROM students WHERE id = ?", 601L)).thenReturn(List.of(
+                Map.of("id", 601L, "first_name", "Stu", "last_name", "Six", "class", "6th A")
+        ));
+        ResponseStatusException c7ReadC6Marks = assertThrows(ResponseStatusException.class, () ->
+                examService.getMarksByStudentForUser(601L, auth7));
+        assertEquals(HttpStatus.FORBIDDEN, c7ReadC6Marks.getStatusCode());
     }
 }

@@ -116,7 +116,7 @@ export interface ExcludedStudent {
   studentId: number;
   rollNumber: string;
   studentName: string;
-  reason: 'ABSENT' | 'INCOMPLETE';
+  reason: 'ABSENT' | 'INCOMPLETE' | 'FAIL';
   completedSubjects: number;
   totalSubjects: number;
 }

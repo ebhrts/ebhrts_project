@@ -282,13 +282,6 @@ const ExamAssignmentManagement: React.FC = () => {
         </div>
 
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-          <button
-            type="button"
-            className="exam-cancel-btn"
-            onClick={() => handleOpenMarks(undefined)}
-          >
-            Marks Entry
-          </button>
           {permissions?.canCreateExam && (
             <button
               className="exam-add-btn"
@@ -374,11 +367,14 @@ const ExamAssignmentManagement: React.FC = () => {
                 <label>Class</label>
                 <select
                   name="className"
-                  value={form.className}
+                  value={permissions?.assignedClass || form.className}
                   onChange={handleChange}
                   disabled={Boolean(permissions?.assignedClass)}
                 >
-                  {["6", "7", "8", "9", "10"].map((item) => (
+                  {(permissions?.assignedClass
+                    ? [permissions.assignedClass]
+                    : ["6", "7", "8", "9", "10"]
+                  ).map((item) => (
                     <option key={item} value={item}>
                       Class {item}
                     </option>
@@ -390,11 +386,14 @@ const ExamAssignmentManagement: React.FC = () => {
                 <label>Section</label>
                 <select
                   name="section"
-                  value={form.section}
+                  value={permissions?.assignedSection || form.section}
                   onChange={handleChange}
                   disabled={Boolean(permissions?.assignedSection)}
                 >
-                  {["A", "B", "C", "D"].map((item) => (
+                  {(permissions?.assignedSection
+                    ? [permissions.assignedSection]
+                    : ["A", "B", "C", "D"]
+                  ).map((item) => (
                     <option key={item} value={item}>
                       Section {item}
                     </option>

@@ -109,12 +109,66 @@ public class ExamService {
             exam.setStatus("UPCOMING");
         }
 
+        String normClass = normalizeClassName(exam.getClassName());
+        boolean duplicateExists = examRepository.findAll().stream()
+                .anyMatch(existing ->
+                        existing.getName() != null
+                                && existing.getName().trim().equalsIgnoreCase(exam.getName().trim())
+                                && normalizeClassName(existing.getClassName()).equals(normClass)
+                                && existing.getSection() != null
+                                && existing.getSection().trim().equalsIgnoreCase(exam.getSection().trim())
+                                && existing.getSubject() != null
+                                && existing.getSubject().trim().equalsIgnoreCase(exam.getSubject().trim()));
+        if (duplicateExists) {
+            throw new IllegalArgumentException(
+                    "An examination for " + exam.getName().trim() + " (" + exam.getSubject().trim()
+                            + ") already exists for Class " + exam.getClassName() + " - " + exam.getSection() + ".");
+        }
+
         return examRepository.save(exam);
     }
 
-    // GET ALL EXAMS
+    // GET ALL EXAMS (FILTERED BY CLASS TEACHER ASSIGNMENT)
     public List<Exam> getAllExams() {
         return examRepository.findAll();
+    }
+
+    public List<Exam> getExamsForUser(Authentication authentication) {
+        if (authentication == null) {
+            return List.of();
+        }
+        if (hasRole(authentication, "ROLE_ADMIN")) {
+            return examRepository.findAll();
+        }
+        if (!hasRole(authentication, "ROLE_TEACHER")) {
+            return List.of();
+        }
+
+        Teacher teacher = teacherService.getTeacherByEmployeeCode(authentication.getName());
+        if (teacher == null || teacher.getClassTeacherFor() == null || teacher.getClassTeacherFor().isBlank()) {
+            return List.of();
+        }
+
+        String[] assigned = parseClassTeacherAssignment(teacher.getClassTeacherFor());
+        String assignedGrade = assigned[0];
+        String assignedSection = assigned[1];
+        if (assignedGrade.isEmpty()) {
+            return List.of();
+        }
+
+        return examRepository.findAll().stream()
+                .filter(exam -> {
+                    String examGrade = normalizeClassName(exam.getClassName());
+                    if (!assignedGrade.equals(examGrade)) {
+                        return false;
+                    }
+                    if (assignedSection != null && !assignedSection.isBlank()) {
+                        return exam.getSection() != null
+                                && assignedSection.equalsIgnoreCase(exam.getSection().trim());
+                    }
+                    return true;
+                })
+                .toList();
     }
 
     // GET EXAM BY ID
@@ -704,12 +758,12 @@ public class ExamService {
                 continue;
             }
             String dateStr = exam.getExamDate() != null ? exam.getExamDate().toString() : "";
-            String groupKey = exam.getName() + "||" + dateStr;
+            String groupKey = exam.getName() != null ? exam.getName().trim().toLowerCase() : String.valueOf(exam.getId());
 
             StudentExamResultViewDto examDto = grouped.computeIfAbsent(groupKey, k -> {
                 StudentExamResultViewDto dto = new StudentExamResultViewDto();
                 dto.setExamId(exam.getId());
-                dto.setExamName(exam.getName());
+                dto.setExamName(exam.getName().trim());
                 dto.setDate(dateStr);
                 dto.setSubjects(new ArrayList<>());
                 return dto;
@@ -737,6 +791,88 @@ public class ExamService {
     public List<StudentResult> getAllResults() {
 
         return studentResultRepository.findAll();
+    }
+
+    public List<StudentResult> getResultsForUser(Authentication authentication) {
+        if (authentication == null) {
+            return List.of();
+        }
+        if (hasRole(authentication, "ROLE_ADMIN")) {
+            return studentResultRepository.findAll();
+        }
+        Set<Long> allowedExamIds = getExamsForUser(authentication).stream()
+                .map(Exam::getId)
+                .collect(Collectors.toSet());
+        if (allowedExamIds.isEmpty()) {
+            return List.of();
+        }
+        return studentResultRepository.findAll().stream()
+                .filter(r -> allowedExamIds.contains(r.getExamId()))
+                .toList();
+    }
+
+    public List<ExamMark> getMarksByStudentForUser(Long studentId, Authentication authentication) {
+        verifyStudentBelongsToTeacherClass(authentication, studentId);
+        if (authentication != null && hasRole(authentication, "ROLE_ADMIN")) {
+            return examMarkRepository.findByStudentId(studentId);
+        }
+        Set<Long> allowedExamIds = getExamsForUser(authentication).stream()
+                .map(Exam::getId)
+                .collect(Collectors.toSet());
+        return examMarkRepository.findByStudentId(studentId).stream()
+                .filter(m -> allowedExamIds.contains(m.getExamId()))
+                .toList();
+    }
+
+    public List<StudentResult> getResultsByStudentForUser(Long studentId, Authentication authentication) {
+        verifyStudentBelongsToTeacherClass(authentication, studentId);
+        if (authentication != null && hasRole(authentication, "ROLE_ADMIN")) {
+            return studentResultRepository.findByStudentId(studentId);
+        }
+        Set<Long> allowedExamIds = getExamsForUser(authentication).stream()
+                .map(Exam::getId)
+                .collect(Collectors.toSet());
+        return studentResultRepository.findByStudentId(studentId).stream()
+                .filter(r -> allowedExamIds.contains(r.getExamId()))
+                .toList();
+    }
+
+    public void verifyStudentBelongsToTeacherClass(Authentication authentication, Long studentId) {
+        if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Authentication required.");
+        }
+        if (hasRole(authentication, "ROLE_ADMIN")) {
+            return;
+        }
+        if (!hasRole(authentication, "ROLE_TEACHER")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only assigned Class Teachers can access student examination records.");
+        }
+        Teacher teacher = teacherService.getTeacherByEmployeeCode(authentication.getName());
+        if (teacher == null || teacher.getClassTeacherFor() == null || teacher.getClassTeacherFor().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only an assigned Class Teacher can access student examination records.");
+        }
+        String[] assigned = parseClassTeacherAssignment(teacher.getClassTeacherFor());
+        String assignedGrade = assigned[0];
+        String assignedSection = assigned[1];
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT * FROM students WHERE id = ?",
+                studentId
+        );
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException("Student not found with ID: " + studentId);
+        }
+        Map<String, Object> row = rows.get(0);
+        String rowClass = firstNonBlank(row.get("class_name"), row.get("class"));
+        String rowSection = firstNonBlank(row.get("section"));
+
+        if (!matchesExamClassAndSection(rowClass, rowSection, assignedGrade, assignedSection)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "You are only authorized to access students in your assigned class ("
+                            + teacher.getClassTeacherFor().trim() + ").");
+        }
     }
 
     // GET RESULTS BY STUDENT
@@ -866,7 +1002,7 @@ public class ExamService {
     public void recalculateExamRanks(Long examId) {
         List<StudentResult> results = studentResultRepository.findByExamId(examId);
         List<StudentResult> eligible = results.stream()
-                .filter(r -> r.getResultStatus() != null && !"ABSENT".equalsIgnoreCase(r.getResultStatus()))
+                .filter(r -> r.getResultStatus() != null && "PASS".equalsIgnoreCase(r.getResultStatus()))
                 .filter(r -> r.getPercentage() != null && r.getTotalMarksObtained() != null)
                 .sorted(Comparator
                         .comparing(StudentResult::getPercentage, Comparator.reverseOrder())
@@ -891,7 +1027,8 @@ public class ExamService {
         }
 
         for (StudentResult r : results) {
-            if ("ABSENT".equalsIgnoreCase(r.getResultStatus()) && r.getRank() != null) {
+            if ((r.getResultStatus() == null || !"PASS".equalsIgnoreCase(r.getResultStatus()))
+                    && r.getRank() != null) {
                 r.setRank(null);
                 studentResultRepository.save(r);
             }
@@ -1147,19 +1284,23 @@ public class ExamService {
             allRecords.add(rec);
         }
 
-        // Rank evaluated students with tie-handling
+        // Rank only PASSED evaluated students with tie-handling (failed students receive no rank)
         evaluatedRecords.sort(Comparator
                 .comparing((StudentEvaluationRecord r) -> r.percentage, Comparator.reverseOrder())
                 .thenComparing(r -> r.totalMarksObtained, Comparator.reverseOrder())
                 .thenComparing(r -> r.studentName.toLowerCase()));
 
+        List<StudentEvaluationRecord> passedForRanking = evaluatedRecords.stream()
+                .filter(r -> "PASS".equalsIgnoreCase(r.resultStatus))
+                .toList();
+
         int currentRank = 0;
-        for (int i = 0; i < evaluatedRecords.size(); i++) {
-            StudentEvaluationRecord curr = evaluatedRecords.get(i);
+        for (int i = 0; i < passedForRanking.size(); i++) {
+            StudentEvaluationRecord curr = passedForRanking.get(i);
             if (i == 0) {
                 currentRank = 1;
             } else {
-                StudentEvaluationRecord prev = evaluatedRecords.get(i - 1);
+                StudentEvaluationRecord prev = passedForRanking.get(i - 1);
                 if (curr.percentage.compareTo(prev.percentage) != 0
                         || curr.totalMarksObtained.compareTo(prev.totalMarksObtained) != 0) {
                     currentRank = i + 1;
@@ -1355,6 +1496,7 @@ public class ExamService {
         dto.setIncompleteCount(ctx.incompleteStudents.size());
 
         List<MeritListResponseDto.MeritListEntryDto> fullList = ctx.rankedStudents.stream()
+                .filter(r -> "PASS".equalsIgnoreCase(r.resultStatus) && r.rank != null)
                 .map(r -> {
                     MeritListResponseDto.MeritListEntryDto entry = new MeritListResponseDto.MeritListEntryDto();
                     entry.setStudentId(r.studentId);
@@ -1372,10 +1514,23 @@ public class ExamService {
                 })
                 .toList();
 
+        dto.setRankedCount(fullList.size());
         dto.setFullMeritList(fullList);
         dto.setTopPerformers(fullList.stream().limit(10).toList());
 
         List<MeritListResponseDto.ExcludedStudentDto> excluded = new ArrayList<>();
+        for (StudentEvaluationRecord r : ctx.rankedStudents) {
+            if (!"PASS".equalsIgnoreCase(r.resultStatus)) {
+                MeritListResponseDto.ExcludedStudentDto ex = new MeritListResponseDto.ExcludedStudentDto();
+                ex.setStudentId(r.studentId);
+                ex.setRollNumber(r.rollNumber);
+                ex.setStudentName(r.studentName);
+                ex.setReason("FAIL");
+                ex.setCompletedSubjects(r.completedSubjects);
+                ex.setTotalSubjects(r.totalSubjects);
+                excluded.add(ex);
+            }
+        }
         for (StudentEvaluationRecord r : ctx.absentStudents) {
             MeritListResponseDto.ExcludedStudentDto ex = new MeritListResponseDto.ExcludedStudentDto();
             ex.setStudentId(r.studentId);
@@ -1499,7 +1654,9 @@ public class ExamService {
         dto.setOverallPercentage(record.percentage);
         dto.setOverallGrade(record.overallGrade);
         dto.setResultStatus(record.resultStatus);
-        dto.setRank("EVALUATED".equals(record.status) ? record.rank : null);
+        dto.setRank("EVALUATED".equals(record.status) && "PASS".equalsIgnoreCase(record.resultStatus)
+                ? record.rank
+                : null);
         dto.setTeacherRemarks(record.combinedRemarks);
         return dto;
     }

@@ -46,17 +46,22 @@ public class ExamController {
         }
     }
 
-    // GET ALL EXAMS
+    // GET ALL EXAMS (FILTERED BY CLASS TEACHER ASSIGNMENT)
     @GetMapping
-    public ResponseEntity<List<Exam>> getAllExams() {
-        return ResponseEntity.ok(examService.getAllExams());
+    public ResponseEntity<List<Exam>> getAllExams(Authentication authentication) {
+        return ResponseEntity.ok(examService.getExamsForUser(authentication));
     }
 
     // GET EXAM BY ID
     @GetMapping("/{id}")
-    public ResponseEntity<?> getExamById(@PathVariable Long id) {
+    public ResponseEntity<?> getExamById(@PathVariable Long id, Authentication authentication) {
         try {
-            return ResponseEntity.ok(examService.getExamById(id));
+            Exam exam = examService.getExamById(id);
+            examService.verifyClassTeacherAuthorization(authentication, exam.getClassName(), exam.getSection());
+            return ResponseEntity.ok(exam);
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(e.getMessage());
@@ -65,12 +70,18 @@ public class ExamController {
 
     // GET EXAMS BY CLASS AND SECTION
     @GetMapping("/class")
-    public ResponseEntity<List<Exam>> getExamsByClass(
+    public ResponseEntity<?> getExamsByClass(
             @RequestParam String className,
-            @RequestParam String section) {
-
-        return ResponseEntity.ok(
-                examService.getExamsByClassAndSection(className, section));
+            @RequestParam String section,
+            Authentication authentication) {
+        try {
+            examService.verifyClassTeacherAuthorization(authentication, className, section);
+            return ResponseEntity.ok(
+                    examService.getExamsByClassAndSection(className, section));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
+        }
     }
 
     // UPDATE EXAM (Class Teacher Only for assigned class & section)
@@ -114,14 +125,23 @@ public class ExamController {
     @PostMapping("/{examId}/marks")
     public ResponseEntity<?> saveMarks(
             @PathVariable Long examId,
-            @RequestBody ExamMark mark) {
+            @RequestBody ExamMark mark,
+            Authentication authentication) {
         try {
+            Exam exam = examService.getExamById(examId);
+            examService.verifyClassTeacherAuthorization(authentication, exam.getClassName(), exam.getSection());
+            if (mark.getStudentId() != null) {
+                examService.verifyStudentBelongsToTeacherClass(authentication, mark.getStudentId());
+            }
             mark.setExamId(examId);
             ExamMark savedMark = examService.saveMarks(mark);
 
             return ResponseEntity.status(HttpStatus.CREATED)
                     .body(savedMark);
 
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
@@ -130,10 +150,16 @@ public class ExamController {
     // GET ALL MARKS FOR AN EXAM
     @GetMapping("/{examId}/marks")
     public ResponseEntity<?> getMarksByExam(
-            @PathVariable Long examId) {
+            @PathVariable Long examId,
+            Authentication authentication) {
         try {
+            Exam exam = examService.getExamById(examId);
+            examService.verifyClassTeacherAuthorization(authentication, exam.getClassName(), exam.getSection());
             return ResponseEntity.ok(
                     examService.getMarksByExam(examId));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(e.getMessage());
@@ -142,18 +168,32 @@ public class ExamController {
 
     // GET MARKS OF A STUDENT
     @GetMapping("/student/{studentId}/marks")
-    public ResponseEntity<List<ExamMark>> getMarksByStudent(
-            @PathVariable Long studentId) {
-
-        return ResponseEntity.ok(
-                examService.getMarksByStudent(studentId));
+    public ResponseEntity<?> getMarksByStudent(
+            @PathVariable Long studentId,
+            Authentication authentication) {
+        try {
+            return ResponseEntity.ok(
+                    examService.getMarksByStudentForUser(studentId, authentication));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+        }
     }
 
     // GET STUDENTS AND MARKS FOR AN EXAM
     @GetMapping("/{examId}/students")
-    public ResponseEntity<?> getStudentsForExam(@PathVariable Long examId) {
+    public ResponseEntity<?> getStudentsForExam(
+            @PathVariable Long examId,
+            Authentication authentication) {
         try {
+            Exam exam = examService.getExamById(examId);
+            examService.verifyClassTeacherAuthorization(authentication, exam.getClassName(), exam.getSection());
             return ResponseEntity.ok(examService.getStudentsForExam(examId));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
         }
@@ -163,9 +203,22 @@ public class ExamController {
     @PostMapping("/{examId}/marks/batch")
     public ResponseEntity<?> saveMarksBatch(
             @PathVariable Long examId,
-            @RequestBody List<BatchMarkRequest> requests) {
+            @RequestBody List<BatchMarkRequest> requests,
+            Authentication authentication) {
         try {
+            Exam exam = examService.getExamById(examId);
+            examService.verifyClassTeacherAuthorization(authentication, exam.getClassName(), exam.getSection());
+            if (requests != null) {
+                for (BatchMarkRequest req : requests) {
+                    if (req.getStudentId() != null) {
+                        examService.verifyStudentBelongsToTeacherClass(authentication, req.getStudentId());
+                    }
+                }
+            }
             return ResponseEntity.ok(examService.saveMarksBatch(examId, requests));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
@@ -178,29 +231,42 @@ public class ExamController {
         return ResponseEntity.ok(examService.getAuthenticatedStudentResults(username));
     }
 
-    // GET ALL RESULTS
+    // GET ALL RESULTS (FILTERED BY CLASS TEACHER ASSIGNMENT)
     @GetMapping("/results")
-    public ResponseEntity<List<StudentResult>> getAllResults() {
-        return ResponseEntity.ok(examService.getAllResults());
+    public ResponseEntity<List<StudentResult>> getAllResults(Authentication authentication) {
+        return ResponseEntity.ok(examService.getResultsForUser(authentication));
     }
 
     // GET RESULTS FOR A STUDENT
     @GetMapping("/results/student/{studentId}")
-    public ResponseEntity<List<StudentResult>> getResultsByStudent(
-            @PathVariable Long studentId) {
-
-        return ResponseEntity.ok(
-                examService.getResultsByStudent(studentId));
+    public ResponseEntity<?> getResultsByStudent(
+            @PathVariable Long studentId,
+            Authentication authentication) {
+        try {
+            return ResponseEntity.ok(
+                    examService.getResultsByStudentForUser(studentId, authentication));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+        }
     }
 
     // GET RESULT FOR A PARTICULAR EXAM AND STUDENT
     @GetMapping("/{examId}/results/student/{studentId}")
     public ResponseEntity<?> getStudentExamResult(
             @PathVariable Long examId,
-            @PathVariable Long studentId) {
+            @PathVariable Long studentId,
+            Authentication authentication) {
         try {
+            Exam exam = examService.getExamById(examId);
+            examService.verifyClassTeacherAuthorization(authentication, exam.getClassName(), exam.getSection());
             return ResponseEntity.ok(
                     examService.getStudentExamResult(examId, studentId));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(e.getMessage());
@@ -211,13 +277,20 @@ public class ExamController {
     @PostMapping("/{examId}/results/student/{studentId}/calculate")
     public ResponseEntity<?> calculateStudentResult(
             @PathVariable Long examId,
-            @PathVariable Long studentId) {
+            @PathVariable Long studentId,
+            Authentication authentication) {
         try {
+            Exam exam = examService.getExamById(examId);
+            examService.verifyClassTeacherAuthorization(authentication, exam.getClassName(), exam.getSection());
+            examService.verifyStudentBelongsToTeacherClass(authentication, studentId);
             StudentResult result =
                     examService.calculateStudentResult(examId, studentId);
 
             return ResponseEntity.ok(result);
 
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
@@ -228,11 +301,16 @@ public class ExamController {
     public ResponseEntity<?> getClassPerformanceAnalytics(
             @RequestParam String examName,
             @RequestParam String className,
-            @RequestParam String section) {
+            @RequestParam String section,
+            Authentication authentication) {
         try {
+            examService.verifyClassTeacherAuthorization(authentication, className, section);
             ClassPerformanceAnalyticsDto dto =
                     examService.getClassPerformanceAnalytics(examName, className, section);
             return ResponseEntity.ok(dto);
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
@@ -243,10 +321,15 @@ public class ExamController {
     public ResponseEntity<?> getMeritList(
             @RequestParam String examName,
             @RequestParam String className,
-            @RequestParam String section) {
+            @RequestParam String section,
+            Authentication authentication) {
         try {
+            examService.verifyClassTeacherAuthorization(authentication, className, section);
             MeritListResponseDto dto = examService.getMeritList(examName, className, section);
             return ResponseEntity.ok(dto);
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
@@ -258,10 +341,15 @@ public class ExamController {
             @RequestParam String examName,
             @RequestParam String className,
             @RequestParam String section,
-            @RequestParam Long studentId) {
+            @RequestParam Long studentId,
+            Authentication authentication) {
         try {
+            examService.verifyClassTeacherAuthorization(authentication, className, section);
             ReportCardDto dto = examService.getTeacherReportCard(examName, className, section, studentId);
             return ResponseEntity.ok(dto);
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Forbidden"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
