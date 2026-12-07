@@ -15,6 +15,11 @@ import {
   type TimetableMetadataResponse,
   type TimetablePeriod,
 } from "../../services/timetableApi";
+import DownloadTimetableButton from "./DownloadTimetableButton";
+import {
+  downloadClassTimetablePdf,
+  downloadTeacherTimetablePdf,
+} from "./timetableDownload";
 import "./timetable.css";
 import "./StudentTimetable.css";
 
@@ -953,6 +958,18 @@ export default function AdminTimetable() {
                   Daily View
                 </button>
               </div>
+              <DownloadTimetableButton
+                disabled={loading || !classTimetable}
+                onClick={() => {
+                  if (classTimetable) {
+                    downloadClassTimetablePdf(classTimetable, {
+                      viewMode,
+                      selectedDay: selectedViewDay,
+                      periodTimings,
+                    });
+                  }
+                }}
+              />
             </div>
           </div>
 
@@ -1163,6 +1180,14 @@ export default function AdminTimetable() {
                   </option>
                 ))}
               </select>
+              <DownloadTimetableButton
+                disabled={!teacherSchedule || teacherSchedule.periods.length === 0}
+                onClick={() => {
+                  if (teacherSchedule) {
+                    downloadTeacherTimetablePdf(teacherSchedule, { viewMode: "list" });
+                  }
+                }}
+              />
             </div>
           </div>
 
