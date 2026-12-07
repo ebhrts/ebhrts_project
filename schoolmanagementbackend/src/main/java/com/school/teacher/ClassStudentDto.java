@@ -19,6 +19,13 @@ public class ClassStudentDto {
     private String fatherName;
     private String motherName;
     private String address;
+    private Double attendancePercentage;
+    private Integer attendancePresentDays = 0;
+    private Integer attendanceTotalDays = 0;
+    private Double examPercentage;
+    private Integer examCount = 0;
+    private String representativeRole;
+    private String representativeRoleLabel;
 
     public ClassStudentDto() {
     }
@@ -136,5 +143,61 @@ public class ClassStudentDto {
 
     public void setAddress(String address) {
         this.address = address;
+    }
+
+    public Double getAttendancePercentage() {
+        return attendancePercentage;
+    }
+
+    public void setAttendancePercentage(Double attendancePercentage) {
+        this.attendancePercentage = attendancePercentage;
+    }
+
+    public Integer getAttendancePresentDays() {
+        return attendancePresentDays;
+    }
+
+    public void setAttendancePresentDays(Integer attendancePresentDays) {
+        this.attendancePresentDays = attendancePresentDays;
+    }
+
+    public Integer getAttendanceTotalDays() {
+        return attendanceTotalDays;
+    }
+
+    public void setAttendanceTotalDays(Integer attendanceTotalDays) {
+        this.attendanceTotalDays = attendanceTotalDays;
+    }
+
+    public Double getExamPercentage() {
+        return examPercentage;
+    }
+
+    public void setExamPercentage(Double examPercentage) {
+        this.examPercentage = examPercentage;
+    }
+
+    public Integer getExamCount() {
+        return examCount;
+    }
+
+    public void setExamCount(Integer examCount) {
+        this.examCount = examCount;
+    }
+
+    public String getRepresentativeRole() {
+        return representativeRole;
+    }
+
+    public void setRepresentativeRole(String representativeRole) {
+        this.representativeRole = representativeRole;
+    }
+
+    public String getRepresentativeRoleLabel() {
+        return representativeRoleLabel;
+    }
+
+    public void setRepresentativeRoleLabel(String representativeRoleLabel) {
+        this.representativeRoleLabel = representativeRoleLabel;
     }
 }

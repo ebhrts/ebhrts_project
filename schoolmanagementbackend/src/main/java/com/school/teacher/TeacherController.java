@@ -102,4 +102,41 @@ public class TeacherController {
         }
         return ResponseEntity.ok(response);
     }
+
+    @PutMapping("/teachers/me/students/{studentId}")
+    public ResponseEntity<?> updateMyClassStudent(
+            Authentication authentication,
+            @PathVariable Long studentId,
+            @RequestBody UpdateClassStudentRequest request) {
+        if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        try {
+            return ResponseEntity.ok(
+                    teacherService.updateClassStudent(authentication.getName(), studentId, request));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", ex.getMessage()
+            ));
+        }
+    }
+
+    @PutMapping("/teachers/me/representatives")
+    public ResponseEntity<?> assignClassRepresentative(
+            Authentication authentication,
+            @RequestBody AssignRepresentativeRequest request) {
+        if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        try {
+            return ResponseEntity.ok(
+                    teacherService.assignClassRepresentative(authentication.getName(), request));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", ex.getMessage()
+            ));
+        }
+    }
 }

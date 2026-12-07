@@ -14,3 +14,5 @@ databaseChangeLog:
       file: db/changelog/changes/007-clear-default-timetable-slots.sql
   - include:
       file: db/changelog/changes/008-enhance-timetable-slots.sql
+  - include:
+      file: db/changelog/changes/009-create-class-representatives.sql
