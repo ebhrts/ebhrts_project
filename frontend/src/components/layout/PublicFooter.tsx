@@ -6,7 +6,7 @@ const CURRENT_YEAR = new Date().getFullYear();
 export const PublicFooter: React.FC = () => {
   return (
     <footer id="contact" className="w-full mt-auto bg-slate-900 text-slate-300 py-10 border-t border-slate-800">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6">
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-12">
         <div className="flex flex-col sm:flex-row justify-between items-center gap-6 pb-8 border-b border-slate-800 text-center sm:text-left">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white">
