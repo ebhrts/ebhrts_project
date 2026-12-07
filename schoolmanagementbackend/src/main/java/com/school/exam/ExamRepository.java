@@ -18,4 +18,6 @@ public interface ExamRepository extends JpaRepository<Exam, Long> {
 
     List<Exam> findBySubject(String subject);
 
+    List<Exam> findByNameIgnoreCaseAndSectionIgnoreCase(String name, String section);
+
 }

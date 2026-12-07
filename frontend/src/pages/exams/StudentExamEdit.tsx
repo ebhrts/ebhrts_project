@@ -1,13 +1,26 @@
 import React, { useEffect, useState } from "react";
 import type { Exam, ExamStatus } from "../../types/exam";
-import { createExam, deleteExam, getExams, updateExam } from "../../services/examService";
+import {
+  createExam,
+  deleteExam,
+  getExamPermissions,
+  getExams,
+  updateExam,
+  type ExamPermission,
+} from "../../services/examService";
 import MarksEntry from "./MarksEntry";
+import PerformanceAnalytics from "./PerformanceAnalytics";
+import MeritList from "./MeritList";
+import ReportCardPreview from "./ReportCardPreview";
 import "./exams.css";
 
 const ExamAssignmentManagement: React.FC = () => {
   const [exams, setExams] = useState<Exam[]>([]);
-  const [activeView, setActiveView] = useState<"exams" | "marks">("exams");
+  const [activeView, setActiveView] = useState<
+    "exams" | "marks" | "analytics" | "merit" | "reportCard"
+  >("exams");
   const [selectedMarksExamId, setSelectedMarksExamId] = useState<number | undefined>(undefined);
+  const [permissions, setPermissions] = useState<ExamPermission | null>(null);
 
   const [form, setForm] = useState({
     name: "",
@@ -45,6 +58,18 @@ const ExamAssignmentManagement: React.FC = () => {
     Promise.resolve().then(() => {
       if (active) {
         void fetchExams();
+        void getExamPermissions().then((perm) => {
+          if (active) {
+            setPermissions(perm);
+            if (perm.assignedClass) {
+              setForm((prev) => ({
+                ...prev,
+                className: perm.assignedClass || prev.className,
+                section: perm.assignedSection || prev.section,
+              }));
+            }
+          }
+        });
       }
     });
     return () => {
@@ -61,14 +86,26 @@ const ExamAssignmentManagement: React.FC = () => {
   const resetForm = () => {
     setForm({
       name: "",
-      className: "10",
-      section: "A",
+      className: permissions?.assignedClass || "10",
+      section: permissions?.assignedSection || "A",
       subject: "",
       examDate: "",
       totalMarks: "50",
       duration: "60",
     });
     setEditingId(null);
+  };
+
+  const canManageExamRow = (exam: Exam): boolean => {
+    if (!permissions?.canCreateExam) return false;
+    if (!permissions.assignedClass) return true; // Admin
+    const norm = (val: string) =>
+      val.trim().toLowerCase().replace(/^(class|grade)\s*/i, "").replace(/(\d+)(st|nd|rd|th)\b/i, "$1").trim();
+    const classMatches = norm(exam.className) === norm(permissions.assignedClass);
+    const sectionMatches =
+      !permissions.assignedSection ||
+      exam.section.trim().toLowerCase() === permissions.assignedSection.trim().toLowerCase();
+    return classMatches && sectionMatches;
   };
 
   const handleAddExam = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -150,34 +187,94 @@ const ExamAssignmentManagement: React.FC = () => {
     return matchesSearch && matchesStatus;
   });
 
+  const renderSubNav = () => (
+    <div className="exam-subtabs">
+      <button
+        type="button"
+        className={activeView === "exams" ? "exam-add-btn" : "exam-cancel-btn"}
+        onClick={() => setActiveView("exams")}
+      >
+        Exam Schedule
+      </button>
+      <button
+        type="button"
+        className={activeView === "marks" ? "exam-add-btn" : "exam-cancel-btn"}
+        onClick={() => setActiveView("marks")}
+      >
+        Marks Entry
+      </button>
+      <button
+        type="button"
+        className={activeView === "analytics" ? "exam-add-btn" : "exam-cancel-btn"}
+        onClick={() => setActiveView("analytics")}
+      >
+        Performance Analytics
+      </button>
+      <button
+        type="button"
+        className={activeView === "merit" ? "exam-add-btn" : "exam-cancel-btn"}
+        onClick={() => setActiveView("merit")}
+      >
+        Merit List & Ranking
+      </button>
+      <button
+        type="button"
+        className={activeView === "reportCard" ? "exam-add-btn" : "exam-cancel-btn"}
+        onClick={() => setActiveView("reportCard")}
+      >
+        Report Cards
+      </button>
+    </div>
+  );
+
   if (activeView === "marks") {
     return (
       <div>
         <div className="exam-management-page" style={{ paddingBottom: 0 }}>
-          <div style={{ display: "flex", gap: "10px", marginBottom: "12px" }}>
-            <button
-              type="button"
-              className="exam-cancel-btn"
-              onClick={() => setActiveView("exams")}
-            >
-              Exam Schedule
-            </button>
-            <button
-              type="button"
-              className="exam-add-btn"
-              onClick={() => setActiveView("marks")}
-            >
-              Marks Entry
-            </button>
-          </div>
+          {renderSubNav()}
         </div>
         <MarksEntry initialExamId={selectedMarksExamId} />
       </div>
     );
   }
 
+  if (activeView === "analytics") {
+    return (
+      <div>
+        <div className="exam-management-page" style={{ paddingBottom: 0 }}>
+          {renderSubNav()}
+        </div>
+        <PerformanceAnalytics exams={exams} />
+      </div>
+    );
+  }
+
+  if (activeView === "merit") {
+    return (
+      <div>
+        <div className="exam-management-page" style={{ paddingBottom: 0 }}>
+          {renderSubNav()}
+        </div>
+        <MeritList exams={exams} />
+      </div>
+    );
+  }
+
+  if (activeView === "reportCard") {
+    return (
+      <div>
+        <div className="exam-management-page" style={{ paddingBottom: 0 }}>
+          {renderSubNav()}
+        </div>
+        <ReportCardPreview exams={exams} />
+      </div>
+    );
+  }
+
   return (
     <div className="exam-management-page">
+      {renderSubNav()}
+
       <div className="exam-page-header">
         <div>
           <h1>Exam Management</h1>
@@ -192,19 +289,29 @@ const ExamAssignmentManagement: React.FC = () => {
           >
             Marks Entry
           </button>
-          <button
-            className="exam-add-btn"
-            onClick={() => {
-              if (showForm) {
-                resetForm();
-              }
-              setShowForm(!showForm);
-            }}
-          >
-            {showForm ? "Close Form" : "+ Create New Exam"}
-          </button>
+          {permissions?.canCreateExam && (
+            <button
+              className="exam-add-btn"
+              onClick={() => {
+                if (showForm) {
+                  resetForm();
+                }
+                setShowForm(!showForm);
+              }}
+            >
+              {showForm ? "Close Form" : "+ Create New Exam"}
+            </button>
+          )}
         </div>
       </div>
+
+      {permissions && !permissions.canCreateExam && (
+        <div className="exam-info-banner">
+          <span>
+            <strong>View & Marks Access Only:</strong> {permissions.message}
+          </span>
+        </div>
+      )}
 
       {error && (
         <p style={{ color: "#d14343", marginBottom: "16px", fontWeight: 500 }}>
@@ -269,6 +376,7 @@ const ExamAssignmentManagement: React.FC = () => {
                   name="className"
                   value={form.className}
                   onChange={handleChange}
+                  disabled={Boolean(permissions?.assignedClass)}
                 >
                   {["6", "7", "8", "9", "10"].map((item) => (
                     <option key={item} value={item}>
@@ -284,6 +392,7 @@ const ExamAssignmentManagement: React.FC = () => {
                   name="section"
                   value={form.section}
                   onChange={handleChange}
+                  disabled={Boolean(permissions?.assignedSection)}
                 >
                   {["A", "B", "C", "D"].map((item) => (
                     <option key={item} value={item}>
@@ -445,21 +554,25 @@ const ExamAssignmentManagement: React.FC = () => {
                       >
                         Enter Marks
                       </button>
-                      <button
-                        type="button"
-                        className="exam-add-btn"
-                        style={{ padding: "6px 12px", fontSize: "12px" }}
-                        onClick={() => handleEdit(exam)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="exam-delete-btn"
-                        onClick={() => handleDelete(exam.id)}
-                      >
-                        Delete
-                      </button>
+                      {canManageExamRow(exam) && (
+                        <>
+                          <button
+                            type="button"
+                            className="exam-add-btn"
+                            style={{ padding: "6px 12px", fontSize: "12px" }}
+                            onClick={() => handleEdit(exam)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="exam-delete-btn"
+                            onClick={() => handleDelete(exam.id)}
+                          >
+                            Delete
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))
