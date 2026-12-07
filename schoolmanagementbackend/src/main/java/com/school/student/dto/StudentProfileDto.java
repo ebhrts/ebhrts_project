@@ -14,6 +14,8 @@ public class StudentProfileDto {
     private String address;
     private String idNumber;
     private String studentClass;
+    private String classTeacherName;
+    private String representativeRole;
 
     public StudentProfileDto() {
     }
@@ -112,5 +114,21 @@ public class StudentProfileDto {
 
     public void setStudentClass(String studentClass) {
         this.studentClass = studentClass;
+    }
+
+    public String getClassTeacherName() {
+        return classTeacherName;
+    }
+
+    public void setClassTeacherName(String classTeacherName) {
+        this.classTeacherName = classTeacherName;
+    }
+
+    public String getRepresentativeRole() {
+        return representativeRole;
+    }
+
+    public void setRepresentativeRole(String representativeRole) {
+        this.representativeRole = representativeRole;
     }
 }

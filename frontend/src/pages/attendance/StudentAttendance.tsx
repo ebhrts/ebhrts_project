@@ -1,10 +1,17 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
+  createAttendanceConcernApi,
+  getMyAttendanceConcernsApi,
+  getStudentAssignedTeacherApi,
   getStudentAttendanceHistory,
   type AttendanceRecord,
 } from "../../services/attendanceService";
 import { getAuthHeaders } from "../../services/authService";
+import type {
+  AttendanceConcern,
+  ConcernStatus,
+  StudentAssignedTeacher,
+} from "../../types/attendance";
 import "./attendance.css";
 
 const monthNames = [
@@ -26,6 +33,34 @@ function formatDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function formatConcernStatusLabel(status: ConcernStatus): string {
+  switch (status) {
+    case "PENDING":
+      return "Pending";
+    case "UNDER_REVIEW":
+      return "Under Review";
+    case "RESOLVED":
+      return "Resolved";
+    case "REJECTED":
+      return "Rejected";
+    default:
+      return status;
+  }
+}
+
+function formatDateTime(value: string | null): string {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function StudentAttendance({
   studentId,
   studentName,
@@ -35,15 +70,21 @@ export default function StudentAttendance({
   const [fetchedStudentId, setFetchedStudentId] = useState<number | undefined>(
     undefined
   );
+  const [fetchedRollNo, setFetchedRollNo] = useState<string>("");
   const [fetchedStudentName, setFetchedStudentName] = useState<string>("");
   const [fetchedClassName, setFetchedClassName] = useState<string>("");
   const [fetchedProfileLoading, setFetchedProfileLoading] = useState<boolean>(
     !hasPropStudent
   );
   const resolvedStudentId = hasPropStudent ? studentId : fetchedStudentId;
-  const resolvedStudentName = hasPropStudent ? (studentName || "") : fetchedStudentName;
-  const resolvedClassName = hasPropStudent ? (className || "") : fetchedClassName;
+  const resolvedStudentName = hasPropStudent
+    ? studentName || ""
+    : fetchedStudentName;
+  const resolvedClassName = hasPropStudent
+    ? className || ""
+    : fetchedClassName;
   const profileLoading = hasPropStudent ? false : fetchedProfileLoading;
+
   const [currentMonth, setCurrentMonth] = useState(
     new Date(new Date().getFullYear(), new Date().getMonth(), 1)
   );
@@ -56,7 +97,23 @@ export default function StudentAttendance({
   const [error, setError] = useState("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
+  // Concern state
+  const [assignedTeacher, setAssignedTeacher] =
+    useState<StudentAssignedTeacher | null>(null);
+  const [concerns, setConcerns] = useState<AttendanceConcern[]>([]);
+  const [concernsLoading, setConcernsLoading] = useState(false);
+  const [concernsError, setConcernsError] = useState("");
+
+  // Modal / Form state
+  const [concernModalRecord, setConcernModalRecord] =
+    useState<AttendanceRecord | null>(null);
+  const [concernDescription, setConcernDescription] = useState("");
+  const [submittingConcern, setSubmittingConcern] = useState(false);
+  const [concernFormError, setConcernFormError] = useState("");
+  const [concernSuccessMessage, setConcernSuccessMessage] = useState("");
+
   const year = currentMonth.getFullYear();
+
   const month = currentMonth.getMonth();
 
   useEffect(() => {
@@ -87,6 +144,9 @@ export default function StudentAttendance({
           const id = Number(data?.id);
           if (Number.isFinite(id) && id > 0) {
             setFetchedStudentId(id);
+            setFetchedRollNo(
+              data?.idCardNumber ? String(data.idCardNumber) : String(id)
+            );
             const fullName = `${data?.firstName ?? ""} ${data?.lastName ?? ""}`.trim();
             setFetchedStudentName(fullName);
             setFetchedClassName(data?.studentClass || "");
@@ -126,6 +186,8 @@ export default function StudentAttendance({
       if (!active) return;
       setLoading(true);
       setError("");
+      setConcernsLoading(true);
+      setConcernsError("");
 
       getStudentAttendanceHistory(resolvedStudentId)
         .then((data) => {
@@ -146,6 +208,35 @@ export default function StudentAttendance({
         .finally(() => {
           if (active) setLoading(false);
         });
+
+      getStudentAssignedTeacherApi()
+        .then((teacherInfo) => {
+          if (active) {
+            setAssignedTeacher(teacherInfo);
+          }
+        })
+        .catch(() => {
+          // Non-fatal; fallback handled in UI
+        });
+
+      getMyAttendanceConcernsApi()
+        .then((concernList) => {
+          if (active) {
+            setConcerns(concernList);
+          }
+        })
+        .catch((err: unknown) => {
+          if (active) {
+            setConcernsError(
+              err instanceof Error
+                ? err.message
+                : "Unable to load attendance concerns."
+            );
+          }
+        })
+        .finally(() => {
+          if (active) setConcernsLoading(false);
+        });
     });
 
     return () => {
@@ -163,6 +254,16 @@ export default function StudentAttendance({
       }),
     [records, year, month]
   );
+
+  const concernByAttendanceId = useMemo(() => {
+    const map = new Map<number, AttendanceConcern>();
+    for (const c of concerns) {
+      if (!map.has(c.attendanceId)) {
+        map.set(c.attendanceId, c);
+      }
+    }
+    return map;
+  }, [concerns]);
 
   const presentDays = monthlyRecords.filter(
     (record) => record.status === "PRESENT"
@@ -204,9 +305,58 @@ export default function StudentAttendance({
 
   const selectedRecord = selectedDate
     ? monthlyRecords.find(
-        (record) => record.attendanceDate === selectedDate
-      )
+      (record) => record.attendanceDate === selectedDate
+    )
     : null;
+
+  const openRaiseConcernModal = (record: AttendanceRecord) => {
+    if (!record.id) return;
+    setConcernModalRecord(record);
+    setConcernDescription("");
+    setConcernFormError("");
+  };
+
+  const closeRaiseConcernModal = () => {
+    if (submittingConcern) return;
+    setConcernModalRecord(null);
+    setConcernDescription("");
+    setConcernFormError("");
+  };
+
+  const handleSubmitConcern = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!concernModalRecord?.id) {
+      setConcernFormError("Invalid attendance record selected.");
+      return;
+    }
+    if (!concernDescription.trim()) {
+      setConcernFormError("Please enter a description explaining your concern.");
+      return;
+    }
+
+    try {
+      setSubmittingConcern(true);
+      setConcernFormError("");
+      const created = await createAttendanceConcernApi(
+        concernModalRecord.id,
+        concernDescription.trim()
+      );
+      setConcerns((prev) => [created, ...prev]);
+      setConcernSuccessMessage(
+        `Concern submitted successfully! Reference ID: ${created.concernRef}`
+      );
+      setConcernModalRecord(null);
+      setConcernDescription("");
+    } catch (err: unknown) {
+      setConcernFormError(
+        err instanceof Error
+          ? err.message
+          : "Unable to submit concern. Please try again."
+      );
+    } finally {
+      setSubmittingConcern(false);
+    }
+  };
 
   if (profileLoading) {
     return (
@@ -229,6 +379,10 @@ export default function StudentAttendance({
     );
   }
 
+  const displayRollNo =
+    assignedTeacher?.rollNo || fetchedRollNo || String(resolvedStudentId);
+  const displayTeacherName = assignedTeacher?.teacherName || "Class Teacher";
+
   return (
     <div className="student-attendance-page">
       <div className="student-attendance-header">
@@ -247,6 +401,20 @@ export default function StudentAttendance({
           </div>
         </div>
       </div>
+
+      {concernSuccessMessage && (
+        <div className="attendance-success-banner" role="status">
+          <span>{concernSuccessMessage}</span>
+          <button
+            type="button"
+            className="attendance-banner-close"
+            onClick={() => setConcernSuccessMessage("")}
+            aria-label="Dismiss message"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="attendance-loading">
@@ -293,9 +461,8 @@ export default function StudentAttendance({
                 <p>Attendance summary for this month</p>
               </div>
               <span
-                className={`attendance-percentage-badge ${
-                  percentage < 75 ? "low-attendance-badge" : ""
-                }`}
+                className={`attendance-percentage-badge ${percentage < 75 ? "low-attendance-badge" : ""
+                  }`}
               >
                 {percentage}%
               </span>
@@ -303,9 +470,8 @@ export default function StudentAttendance({
 
             <div className="attendance-progress-bar">
               <div
-                className={`attendance-progress-fill ${
-                  percentage < 75 ? "low-attendance-fill" : ""
-                }`}
+                className={`attendance-progress-fill ${percentage < 75 ? "low-attendance-fill" : ""
+                  }`}
                 style={{ width: `${percentage}%` }}
               />
             </div>
@@ -320,7 +486,7 @@ export default function StudentAttendance({
             <div className="attendance-calendar-header">
               <div>
                 <h3>Attendance Calendar</h3>
-                <p>Select a date to view its attendance</p>
+                <p>Select a date to view its attendance or raise a concern</p>
               </div>
 
               <div className="attendance-calendar-navigation">
@@ -402,40 +568,264 @@ export default function StudentAttendance({
               <div><span className="legend-dot legend-sunday" />Sunday</div>
             </div>
 
-            {selectedDate && (
+            {selectedDate ? (
               <div className="attendance-selected-date-panel">
-                <h4>Selected Date Details</h4>
-                <p>
-                  {new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
-                    "en-IN",
-                    {
-                      weekday: "long",
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                    }
-                  )}
-                </p>
+                <div className="selected-date-row">
+                  <div>
+                    <h4>Selected Date Details</h4>
+                    <p>
+                      {new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
+                        "en-IN",
+                        {
+                          weekday: "long",
+                          day: "numeric",
+                          month: "long",
+                          year: "numeric",
+                        }
+                      )}
+                    </p>
+                  </div>
 
-                {selectedRecord ? (
-                  <span
-                    className={`attendance-status ${
-                      selectedRecord.status === "PRESENT"
-                        ? "status-present"
-                        : "status-absent"
-                    }`}
-                  >
-                    {selectedRecord.status}
-                  </span>
-                ) : (
-                  <span className="attendance-status status-unmarked">
-                    No attendance recorded
-                  </span>
-                )}
+                  <div className="selected-date-actions">
+                    {selectedRecord ? (
+                      <span
+                        className={`attendance-status ${selectedRecord.status === "PRESENT"
+                            ? "status-present"
+                            : "status-absent"
+                          }`}
+                      >
+                        {selectedRecord.status}
+                      </span>
+                    ) : (
+                      <span className="attendance-status status-unmarked">
+                        Not Marked
+                      </span>
+                    )}
+
+                    {selectedRecord?.status === "ABSENT" &&
+                      selectedRecord.id &&
+                      !concernByAttendanceId.has(selectedRecord.id) && (
+                        <button
+                          type="button"
+                          className="raise-concern-btn"
+                          onClick={() => openRaiseConcernModal(selectedRecord)}
+                        >
+                          Raise Concern
+                        </button>
+                      )}
+                  </div>
+                </div>
+
+                {selectedRecord?.status === "ABSENT" &&
+                  selectedRecord.id &&
+                  concernByAttendanceId.has(selectedRecord.id) && (() => {
+                    const existing = concernByAttendanceId.get(selectedRecord.id)!;
+                    return (
+                      <div className="selected-date-concern-summary">
+                        <div className="selected-date-concern-header">
+                          <span>
+                            <strong>Concern {existing.concernRef}</strong>
+                          </span>
+                          <span
+                            className={`concern-status-pill concern-pill-${existing.concernStatus.toLowerCase()}`}
+                          >
+                            {formatConcernStatusLabel(existing.concernStatus)}
+                          </span>
+                        </div>
+                        <p className="selected-date-concern-desc">
+                          {existing.description}
+                        </p>
+                        <p className="selected-date-concern-response">
+                          <strong>Teacher Response:</strong>{" "}
+                          {existing.teacherResponse || "Awaiting teacher review"}
+                        </p>
+                      </div>
+                    );
+                  })()}
+              </div>
+            ) : (
+              <div className="attendance-selected-date-panel">
+                <p className="selected-date-placeholder">
+                  Select a date to view attendance details.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* ATTENDANCE CONCERNS / REPORT ATTENDANCE ISSUE */}
+          <div className="student-concern-panel">
+            <div className="concern-panel-header">
+              <div>
+                <h3>Attendance Concerns / Report Attendance Issue</h3>
+                <p>
+                  Track the status and teacher responses for your submitted
+                  attendance concerns.
+                </p>
+              </div>
+            </div>
+
+            {concernsLoading ? (
+              <div className="attendance-loading">Loading concerns...</div>
+            ) : concernsError ? (
+              <div className="attendance-error-box">{concernsError}</div>
+            ) : concerns.length === 0 ? (
+              <div className="concern-empty-state">
+                No attendance concerns submitted yet. Select an Absent date in
+                the calendar above to raise a concern.
+              </div>
+            ) : (
+              <div className="teacher-attendance-table-wrapper">
+                <table className="teacher-attendance-table">
+                  <thead>
+                    <tr>
+                      <th>Concern ID</th>
+                      <th>Attendance Date</th>
+                      <th>Description</th>
+                      <th>Assigned Teacher</th>
+                      <th>Status</th>
+                      <th>Teacher Response</th>
+                      <th>Submitted Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {concerns.map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          <strong>{c.concernRef}</strong>
+                        </td>
+                        <td>{c.attendanceDate}</td>
+                        <td className="concern-text-cell">{c.description}</td>
+                        <td>{c.assignedTeacherName}</td>
+                        <td>
+                          <span
+                            className={`concern-status-pill concern-pill-${c.concernStatus.toLowerCase()}`}
+                          >
+                            {formatConcernStatusLabel(c.concernStatus)}
+                          </span>
+                        </td>
+                        <td className="concern-text-cell">
+                          {c.teacherResponse || "Awaiting teacher review"}
+                        </td>
+                        <td>{formatDateTime(c.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
         </>
+      )}
+
+      {/* RAISE CONCERN MODAL */}
+      {concernModalRecord && (
+        <div
+          className="attendance-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="raise-concern-title"
+        >
+          <div className="attendance-modal">
+            <div className="attendance-modal-header">
+              <h3 id="raise-concern-title">Raise Attendance Concern</h3>
+              <button
+                type="button"
+                className="attendance-modal-close"
+                onClick={closeRaiseConcernModal}
+                aria-label="Close modal"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitConcern} className="attendance-concern-form">
+              <div className="concern-form-grid">
+                <div className="concern-form-field">
+                  <label>Attendance Date</label>
+                  <input
+                    type="text"
+                    value={concernModalRecord.attendanceDate}
+                    readOnly
+                  />
+                </div>
+
+                <div className="concern-form-field">
+                  <label>Student ID</label>
+                  <input type="text" value={displayRollNo} readOnly />
+                </div>
+
+                <div className="concern-form-field">
+                  <label>Student Name</label>
+                  <input
+                    type="text"
+                    value={resolvedStudentName || "Student"}
+                    readOnly
+                  />
+                </div>
+
+                <div className="concern-form-field">
+                  <label>Class</label>
+                  <input
+                    type="text"
+                    value={resolvedClassName || "—"}
+                    readOnly
+                  />
+                </div>
+
+                <div className="concern-form-field">
+                  <label>Recorded Attendance Status</label>
+                  <input
+                    type="text"
+                    value={concernModalRecord.status}
+                    readOnly
+                  />
+                </div>
+
+                <div className="concern-form-field">
+                  <label>Assigned Teacher</label>
+                  <input type="text" value={displayTeacherName} readOnly />
+                </div>
+              </div>
+
+              <div className="concern-form-field">
+                <label htmlFor="concern-description">
+                  Concern Description <span className="required-star">*</span>
+                </label>
+                <textarea
+                  id="concern-description"
+                  rows={4}
+                  placeholder="Explain why you believe this Absent record is incorrect (e.g., I was present in class on this date)..."
+                  value={concernDescription}
+                  onChange={(e) => setConcernDescription(e.target.value)}
+                  maxLength={2000}
+                  required
+                />
+              </div>
+
+              {concernFormError && (
+                <div className="attendance-error-box">{concernFormError}</div>
+              )}
+
+              <div className="attendance-modal-actions">
+                <button
+                  type="button"
+                  className="concern-cancel-btn"
+                  onClick={closeRaiseConcernModal}
+                  disabled={submittingConcern}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="teacher-save-btn"
+                  disabled={submittingConcern}
+                >
+                  {submittingConcern ? "Submitting..." : "Submit Concern"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       <div className="student-attendance-footer">

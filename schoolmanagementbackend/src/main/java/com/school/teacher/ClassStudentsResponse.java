@@ -9,6 +9,7 @@ public class ClassStudentsResponse {
 
     private String classTeacherFor;
     private List<ClassStudentDto> students;
+    private List<ClassRepresentativeDto> representatives = List.of();
 
     public ClassStudentsResponse() {
     }
@@ -16,6 +17,15 @@ public class ClassStudentsResponse {
     public ClassStudentsResponse(String classTeacherFor, List<ClassStudentDto> students) {
         this.classTeacherFor = classTeacherFor;
         this.students = students;
+    }
+
+    public ClassStudentsResponse(
+            String classTeacherFor,
+            List<ClassStudentDto> students,
+            List<ClassRepresentativeDto> representatives) {
+        this.classTeacherFor = classTeacherFor;
+        this.students = students;
+        this.representatives = representatives != null ? representatives : List.of();
     }
 
     public String getClassTeacherFor() {
@@ -32,5 +42,13 @@ public class ClassStudentsResponse {
 
     public void setStudents(List<ClassStudentDto> students) {
         this.students = students;
+    }
+
+    public List<ClassRepresentativeDto> getRepresentatives() {
+        return representatives;
+    }
+
+    public void setRepresentatives(List<ClassRepresentativeDto> representatives) {
+        this.representatives = representatives != null ? representatives : List.of();
     }
 }

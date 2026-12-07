@@ -2,6 +2,7 @@ package com.school.student;
 
 import com.school.student.dto.ChangePasswordRequest;
 import com.school.student.dto.StudentProfileDto;
+import com.school.student.dto.UpdateStudentProfileRequest;
 import jakarta.validation.Valid;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +31,21 @@ public class StudentController {
         return ResponseEntity.ok(studentService.getCurrentStudentProfile(username));
     }
 
+    @PutMapping("/me")
+    public ResponseEntity<?> updateCurrentStudentProfile(
+            Authentication authentication,
+            @Valid @RequestBody UpdateStudentProfileRequest request) {
+        String username = authentication != null ? authentication.getName() : null;
+        try {
+            return ResponseEntity.ok(studentService.updateCurrentStudentProfile(username, request));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", ex.getMessage() != null ? ex.getMessage() : "Invalid request."
+            ));
+        }
+    }
+
     @PutMapping("/me/password")
     public ResponseEntity<Map<String, Object>> changePassword(
             Authentication authentication,
@@ -44,8 +60,9 @@ public class StudentController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of(
                     "success", false,
-                    "message", ex.getMessage()
+                    "message", ex.getMessage() != null ? ex.getMessage() : "Invalid request."
             ));
         }
+        finally{}
     }
 }

@@ -1154,3 +1154,53 @@
   border: 1px solid #e2e8f0;
   white-space: nowrap;
 }
+
+.cat-board_exam,
+.category-board_exam {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.cat-results,
+.category-results {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.cat-workshop,
+.category-workshop {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.cat-cultural,
+.category-cultural {
+  background: #fdf4ff;
+  color: #a21caf;
+}
+
+.cat-annual_day,
+.category-annual_day {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.cat-science_exhibition,
+.category-science_exhibition {
+  background: #ecfeff;
+  color: #0e7490;
+}
+
+.admin-cat-badge {
+  min-width: 112px;
+  text-align: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.admin-audience-badge {
+  min-width: 82px;
+  text-align: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
