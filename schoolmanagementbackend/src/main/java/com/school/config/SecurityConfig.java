@@ -47,6 +47,7 @@ public class SecurityConfig {
                 return new AuthorizationDecision(false);
             }
             boolean isClassTeacher = teacherRepository.findByEmployeeCodeIgnoreCase(auth.getName())
+                    .filter(t -> Boolean.TRUE.equals(t.getActive()))
                     .map(t -> t.getClassTeacherFor() != null && !t.getClassTeacherFor().isBlank())
                     .orElse(false);
             return new AuthorizationDecision(isClassTeacher);
@@ -83,6 +84,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/fees/teacher/**").access(classTeacherOrAdmin())
                         .requestMatchers("/api/fees/student/concerns/**", "/api/fees/student/me/**").hasRole("STUDENT")
                         .requestMatchers("/api/fees/student/**").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/fees/*/payments").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/fees/*/payments").hasAnyRole("STUDENT", "TEACHER", "ADMIN", "SUPER_ADMIN")
+                        .requestMatchers("/api/fees", "/api/fees/pending", "/api/fees/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/exams/student/**").hasAnyRole("STUDENT", "ADMIN")
                         .requestMatchers("/api/exams/**").hasAnyRole("TEACHER", "ADMIN")
                         .requestMatchers("/api/teachers/**").hasAnyRole("TEACHER", "ADMIN")

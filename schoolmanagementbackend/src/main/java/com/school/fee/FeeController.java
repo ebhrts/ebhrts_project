@@ -30,17 +30,18 @@ public class FeeController {
 
     // Get all fee records
     @GetMapping
-    public ResponseEntity<List<StudentFeeDto>> getAllFees() {
+    public ResponseEntity<List<StudentFeeDto>> getAllFees(Authentication authentication) {
 
-        return ResponseEntity.ok(feeService.getAllFees());
+        return ResponseEntity.ok(feeService.getAllFees(authentication));
     }
 
     // Get fee by fee ID
     @GetMapping("/{id}")
     public ResponseEntity<StudentFeeDto> getFeeById(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            Authentication authentication) {
 
-        return ResponseEntity.ok(feeService.getFeeById(id));
+        return ResponseEntity.ok(feeService.getFeeById(id, authentication));
     }
 
     // Get fees of a particular student
@@ -73,10 +74,11 @@ public class FeeController {
     @PostMapping("/{feeId}/payments")
     public ResponseEntity<PaymentResponseDto> addPayment(
             @PathVariable Long feeId,
-            @RequestBody PaymentRequest request) {
+            @RequestBody PaymentRequest request,
+            Authentication authentication) {
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(feeService.addPayment(feeId, request));
+                .body(feeService.addPayment(feeId, request, authentication));
     }
 
     // Get payment history
@@ -91,21 +93,68 @@ public class FeeController {
 
     // Get pending fees
     @GetMapping("/pending")
-    public ResponseEntity<List<StudentFeeDto>> getPendingFees() {
+    public ResponseEntity<List<StudentFeeDto>> getPendingFees(Authentication authentication) {
 
-        return ResponseEntity.ok(feeService.getPendingFees());
+        return ResponseEntity.ok(feeService.getPendingFees(authentication));
     }
 
-    // Teacher Fee Management: list or filter students by single query or optional Student ID, Admission ID, or ID Card Number
+    // Teacher Fee Management: dynamic class-wise student totals from database
+    @GetMapping("/teacher/class-counts")
+    public ResponseEntity<FeeClassCountsResponseDto> getTeacherClassStudentCounts(
+            @RequestParam(required = false) String academicYear,
+            Authentication authentication) {
+
+        return ResponseEntity.ok(feeService.getClassStudentCounts(authentication, academicYear));
+    }
+
+    // Teacher Fee Management: dynamic paginated student fee list (5 per page) with search, gender, and sorting
+    @GetMapping("/teacher/students/page")
+    public ResponseEntity<TeacherStudentFeePageResponseDto> getTeacherStudentFeesPage(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String classFilter,
+            @RequestParam(required = false) Integer term,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String gender,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "5") int size,
+            Authentication authentication) {
+
+        return ResponseEntity.ok(
+                feeService.getTeacherStudentFeePage(
+                        authentication,
+                        query,
+                        classFilter,
+                        term,
+                        status,
+                        gender,
+                        sortBy,
+                        academicYear,
+                        page,
+                        size
+                ));
+    }
+
+    // Teacher Fee Management: list or filter authorized students by single query or optional Student ID, Admission ID, or ID Card Number
     @GetMapping("/teacher/students")
     public ResponseEntity<List<TeacherStudentFeeDto>> getTeacherStudentFees(
             @RequestParam(required = false) String query,
             @RequestParam(required = false) String studentId,
             @RequestParam(required = false) String admissionId,
-            @RequestParam(required = false) String idCardNumber) {
+            @RequestParam(required = false) String idCardNumber,
+            @RequestParam(required = false) String academicYear,
+            Authentication authentication) {
 
         return ResponseEntity.ok(
-                feeService.searchTeacherStudentFees(query, studentId, admissionId, idCardNumber));
+                feeService.searchTeacherStudentFees(
+                        authentication,
+                        query,
+                        studentId,
+                        admissionId,
+                        idCardNumber,
+                        academicYear
+                ));
     }
 
     // Teacher Fee Management: create or update student fee record using any identifier

@@ -1,13 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Student } from "../../types/fees";
+import type { Teacher } from "../../types/Teacher";
+import { getCurrentTeacher } from "../../services/teacher";
 import {
+  getTeacherFeeClassCounts,
+  getTeacherStudentFeePage,
   getTeacherStudentFees,
   updateTeacherStudentFee,
+  type FeeClassCountsResponse,
   type TeacherStudentFeeRecord,
+  type TuitionGenderSelection,
+  type TuitionSortOption,
 } from "../../services/fees";
 import AdditionalFeesTab from "./AdditionalFeesTab";
 import TeacherFeeConcernsTab from "./TeacherFeeConcernsTab";
 import "./fees.css";
+
+const TUITION_PAGE_SIZE = 5;
+
+type SortDropdownValue = TuitionSortOption | TuitionGenderSelection;
+
+const SORT_OPTION_LABELS: Record<TuitionSortOption, string> = {
+  FEE_ASC: "Total Annual Fee – Low to High",
+  FEE_DESC: "Total Annual Fee – High to Low",
+  NAME_ASC: "Student Name – A to Z",
+  NAME_DESC: "Student Name – Z to A",
+  ID_ASC: "Student ID – Low to High",
+  ID_DESC: "Student ID – High to Low",
+};
+
+const GENDER_SELECTION_LABELS: Record<TuitionGenderSelection, string> = {
+  ALL: "All Students",
+  BOYS: "Boys",
+  GIRLS: "Girls",
+};
 
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -64,6 +90,7 @@ function mapRecordToStudent(record: TeacherStudentFeeRecord): Student {
     pendingAmount: Number(record.pendingAmount || 0),
     name: record.studentName || "",
     className: record.className || "",
+    gender: record.gender || "",
     eventName: (record.eventName || "").trim(),
     totalFee: Number(record.totalFee || 0),
     termPayments: [
@@ -125,6 +152,13 @@ export default function TeacherFees() {
   const [activeTab, setActiveTab] = useState<
     "tuition" | "additional" | "concerns"
   >("tuition");
+  const [teacherProfile, setTeacherProfile] = useState<Teacher | null>(null);
+  const [classCountsData, setClassCountsData] =
+    useState<FeeClassCountsResponse | null>(null);
+  const [loadingCounts, setLoadingCounts] = useState(true);
+  const [countsError, setCountsError] = useState("");
+  const [selectedAcademicYear, setSelectedAcademicYear] = useState("All");
+
   const [students, setStudents] = useState<Student[]>([]);
   const [loadingStudents, setLoadingStudents] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -142,61 +176,164 @@ export default function TeacherFees() {
   const [updatingFee, setUpdatingFee] = useState(false);
   const paymentRequestIdRef = useRef<string | null>(null);
 
-  // Section 2: Global filters
+  // Section 2: Global filters, unified Sort By / Boys-Girls selection, and 5-per-page pagination
   const [selectedClass, setSelectedClass] = useState("All Classes");
   const [selectedTerm, setSelectedTerm] = useState("1");
   const [selectedStatus, setSelectedStatus] = useState("All Statuses");
-  const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
+  const [sortBy, setSortBy] = useState<TuitionSortOption>("FEE_DESC");
+  const [genderSelection, setGenderSelection] =
+    useState<TuitionGenderSelection>("ALL");
+  const [sortDropdownValue, setSortDropdownValue] =
+    useState<SortDropdownValue>("FEE_DESC");
+  const [page, setPage] = useState(1);
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   // Section 3: Total All Students single search bar
   const [search, setSearch] = useState("");
-  const [tableSearchResults, setTableSearchResults] = useState<Student[] | null>(
-    null
-  );
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const [tableSearching, setTableSearching] = useState(false);
 
-  const loadAllStudents = useCallback(async () => {
-    setLoadingStudents(true);
-    setLoadError("");
-    try {
-      const data = await getTeacherStudentFees();
-      setStudents(Array.isArray(data) ? data.map(mapRecordToStudent) : []);
-      setTableSearchResults(null);
-    } catch (error) {
-      setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Failed to load student fee records."
-      );
-    } finally {
-      setLoadingStudents(false);
-    }
-  }, []);
+  const loadCounts = useCallback(
+    async (academicYearParam = selectedAcademicYear, isActive?: () => boolean) => {
+      setLoadingCounts(true);
+      setCountsError("");
+      const yearArg =
+        academicYearParam && academicYearParam !== "All"
+          ? academicYearParam
+          : undefined;
+      try {
+        const counts = await getTeacherFeeClassCounts(yearArg);
+        if (isActive && !isActive()) return;
+        setClassCountsData(counts);
+      } catch (err) {
+        if (isActive && !isActive()) return;
+        setCountsError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load class-wise student counts."
+        );
+      } finally {
+        if (!isActive || isActive()) {
+          setLoadingCounts(false);
+        }
+      }
+    },
+    [selectedAcademicYear]
+  );
+
+  const loadTuitionPage = useCallback(
+    async (targetPage: number, isActive?: () => boolean) => {
+      setLoadingStudents(true);
+      setLoadError("");
+      const yearArg =
+        selectedAcademicYear && selectedAcademicYear !== "All"
+          ? selectedAcademicYear
+          : undefined;
+      try {
+        const res = await getTeacherStudentFeePage({
+          query: submittedSearch || undefined,
+          classFilter: selectedClass,
+          term: Number(selectedTerm),
+          status: selectedStatus,
+          gender: genderSelection,
+          sortBy,
+          academicYear: yearArg,
+          page: targetPage,
+          size: TUITION_PAGE_SIZE,
+        });
+        if (isActive && !isActive()) return;
+        setStudents(
+          Array.isArray(res.records) ? res.records.map(mapRecordToStudent) : []
+        );
+        setTotalRecords(Number(res.totalRecords || 0));
+        setTotalPages(Math.max(1, Number(res.totalPages || 1)));
+        if (res.page && res.page !== targetPage) {
+          setPage(res.page);
+        }
+      } catch (err) {
+        if (isActive && !isActive()) return;
+        setStudents([]);
+        setTotalRecords(0);
+        setTotalPages(1);
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load student fee records."
+        );
+      } finally {
+        if (!isActive || isActive()) {
+          setLoadingStudents(false);
+          setTableSearching(false);
+        }
+      }
+    },
+    [
+      submittedSearch,
+      selectedClass,
+      selectedTerm,
+      selectedStatus,
+      genderSelection,
+      sortBy,
+      selectedAcademicYear,
+    ]
+  );
 
   useEffect(() => {
     let active = true;
-    getTeacherStudentFees()
-      .then((data) => {
-        if (!active) return;
-        setStudents(Array.isArray(data) ? data.map(mapRecordToStudent) : []);
-        setTableSearchResults(null);
-        setLoadError("");
-      })
-      .catch((error) => {
-        if (!active) return;
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "Failed to load student fee records."
+    Promise.all([
+      getCurrentTeacher().catch(() => null),
+      getTeacherFeeClassCounts().then(
+        (data) => ({ ok: true as const, data }),
+        (err) => ({ ok: false as const, err })
+      ),
+    ]).then(([teacher, countsRes]) => {
+      if (!active) return;
+      if (teacher) {
+        setTeacherProfile(teacher);
+      }
+      if (countsRes.ok) {
+        setClassCountsData(countsRes.data);
+        setCountsError("");
+      } else {
+        setCountsError(
+          countsRes.err instanceof Error
+            ? countsRes.err.message
+            : "Failed to load class-wise student counts."
         );
-      })
-      .finally(() => {
-        if (active) setLoadingStudents(false);
-      });
+      }
+      setLoadingCounts(false);
+    });
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      void loadTuitionPage(page, () => active);
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [page, reloadNonce, loadTuitionPage]);
+
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (trimmed === submittedSearch) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSubmittedSearch(trimmed);
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search, submittedSearch]);
 
   const handleSearchStudent = async () => {
     const trimmedIdentifier = studentId.trim();
@@ -407,47 +544,14 @@ export default function TeacherFees() {
       const updatedStudent = mapRecordToStudent(updatedRecord);
       setSelectedStudent(updatedStudent);
 
-      setStudents((previousStudents) => {
-        const exists = previousStudents.some((s) =>
-          isSameStudentRecord(s, updatedStudent)
-        );
-        if (!exists) {
-          return [...previousStudents, updatedStudent];
-        }
-        return previousStudents.map((s) =>
+      setStudents((previousStudents) =>
+        previousStudents.map((s) =>
           isSameStudentRecord(s, updatedStudent) ? updatedStudent : s
-        );
-      });
+        )
+      );
 
-      setTableSearchResults((previousResults) => {
-        if (!previousResults) return null;
-        return previousResults.map((s) =>
-          isSameStudentRecord(s, updatedStudent) ? updatedStudent : s
-        );
-      });
-
-      void getTeacherStudentFees()
-        .then((freshData) => {
-          if (Array.isArray(freshData)) {
-            setStudents(freshData.map(mapRecordToStudent));
-          }
-        })
-        .catch(() => {
-          // Keep optimistic/response state if background refresh fails
-        });
-
-      const trimmedTableSearch = search.trim();
-      if (trimmedTableSearch) {
-        void getTeacherStudentFees({ query: trimmedTableSearch })
-          .then((freshTableData) => {
-            if (Array.isArray(freshTableData)) {
-              setTableSearchResults(freshTableData.map(mapRecordToStudent));
-            }
-          })
-          .catch(() => {
-            // Keep response state if background refresh fails
-          });
-      }
+      void loadCounts(selectedAcademicYear);
+      setReloadNonce((n) => n + 1);
 
       const successMsg = isEditMode
         ? "Fee record updated successfully!"
@@ -474,100 +578,74 @@ export default function TeacherFees() {
     }
   };
 
-  const handleTableSearch = async () => {
-    const trimmedSearch = search.trim();
-
-    if (!trimmedSearch) {
-      await loadAllStudents();
-      return;
-    }
-
+  const handleTableSearch = () => {
     setTableSearching(true);
-    setLoadError("");
-    try {
-      const data = await getTeacherStudentFees({
-        query: trimmedSearch,
-      });
-      setTableSearchResults(
-        Array.isArray(data) ? data.map(mapRecordToStudent) : []
-      );
-    } catch (error) {
-      setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Failed to search student fee records."
-      );
-    } finally {
-      setTableSearching(false);
-    }
+    setSubmittedSearch(search.trim());
+    setPage(1);
+    setReloadNonce((n) => n + 1);
   };
 
   const handleClearTableSearch = () => {
     setSearch("");
-    setTableSearchResults(null);
-    void loadAllStudents();
+    setSubmittedSearch("");
+    setPage(1);
+    setReloadNonce((n) => n + 1);
   };
 
-  const hasTableSearchQuery = Boolean(search.trim());
-  const activeTableSource =
-    hasTableSearchQuery && tableSearchResults !== null
-      ? tableSearchResults
-      : students;
+  const handleSortOrGenderChange = (nextValue: SortDropdownValue) => {
+    setSortDropdownValue(nextValue);
+    if (nextValue === "ALL" || nextValue === "BOYS" || nextValue === "GIRLS") {
+      setGenderSelection(nextValue);
+    } else {
+      setSortBy(nextValue);
+    }
+    setPage(1);
+  };
 
-  const filteredStudents = useMemo(() => {
-    const term = Number(selectedTerm);
-    const searchText = search.toLowerCase().trim();
+  const hasTableSearchQuery = Boolean(submittedSearch);
 
-    return activeTableSource
-      .filter((student) => {
-        const normalizedStudentClass = (student.className || "").replace(/\D+/g, "");
-        const classMatch =
-          selectedClass === "All Classes" ||
-          student.className === selectedClass ||
-          (normalizedStudentClass !== "" && normalizedStudentClass === selectedClass);
+  const isClassTeacherScoped = Boolean(
+    classCountsData?.assignedClass || teacherProfile?.classTeacherFor?.trim()
+  );
 
-        const status = getStatus(student, term);
-
-        const statusMatch =
-          selectedStatus === "All Statuses" ||
-          status === selectedStatus;
-
-        const studentIdStr =
-          student.studentId != null
-            ? String(student.studentId).toLowerCase()
-            : "";
-        const admissionIdStr =
-          student.admissionId != null
-            ? String(student.admissionId).toLowerCase()
-            : "";
-        const admissionNumberStr = (student.admissionNumber || "").toLowerCase();
-        const idCardStr = (student.idCardNumber || "").toLowerCase();
-
-        const searchMatch =
-          !searchText ||
-          studentIdStr === searchText ||
-          admissionIdStr === searchText ||
-          admissionNumberStr === searchText ||
-          idCardStr === searchText;
-
-        return classMatch && statusMatch && searchMatch;
-      })
-      .sort((a, b) => {
-        const feeA = Number(a.totalFee || 0);
-        const feeB = Number(b.totalFee || 0);
-        return sortOrder === "asc" ? feeA - feeB : feeB - feeA;
-      });
-  }, [activeTableSource, selectedClass, selectedTerm, selectedStatus, search, sortOrder]);
+  const assignedClassDisplayLabel =
+    classCountsData?.assignedClassDisplay ||
+    teacherProfile?.classTeacherFor?.trim() ||
+    "Not Assigned";
 
   const clearFilters = () => {
     setSelectedClass("All Classes");
+    setSelectedAcademicYear("All");
     setSelectedTerm("1");
     setSelectedStatus("All Statuses");
-    setSortOrder("desc");
+    setSortBy("FEE_DESC");
+    setGenderSelection("ALL");
+    setSortDropdownValue("FEE_DESC");
     setSearch("");
-    setTableSearchResults(null);
-    void loadAllStudents();
+    setSubmittedSearch("");
+    setPage(1);
+    void loadCounts("All");
+    setReloadNonce((n) => n + 1);
   };
+
+  const handleAcademicYearChange = (nextYear: string) => {
+    setSelectedAcademicYear(nextYear);
+    setPage(1);
+    void loadCounts(nextYear);
+  };
+
+  const dbTotalStudentsForSelectedScope = useMemo(() => {
+    if (!classCountsData) {
+      return totalRecords;
+    }
+    if (isClassTeacherScoped || selectedClass === "All Classes") {
+      return classCountsData.totalStudents;
+    }
+    const matchedBucket = classCountsData.classCounts.find(
+      (c) => c.displayLabel === selectedClass
+    );
+    return matchedBucket ? matchedBucket.totalStudents : classCountsData.totalStudents;
+  }, [classCountsData, isClassTeacherScoped, selectedClass, totalRecords]);
 
   const termNumber = Number(selectedTerm);
 
@@ -600,12 +678,25 @@ export default function TeacherFees() {
       <header className="teacher-fees-header">
         <div>
           <h1>Fee Management</h1>
-          <p>Teacher Portal</p>
+          <p>
+            {isClassTeacherScoped
+              ? `Teacher Portal · Assigned Class: ${assignedClassDisplayLabel}`
+              : "Teacher Portal"}
+          </p>
         </div>
 
         <div className="teacher-fees-user">
           <span>👤</span>
-          <strong>teacher</strong>
+          <div>
+            <strong>
+              {teacherProfile?.fullName || teacherProfile?.employeeCode || "Teacher"}
+            </strong>
+            {isClassTeacherScoped && (
+              <small className="teacher-fees-user-class">
+                {assignedClassDisplayLabel}
+              </small>
+            )}
+          </div>
         </div>
       </header>
 
@@ -648,6 +739,99 @@ export default function TeacherFees() {
 
       {activeTab === "tuition" ? (
         <>
+          {/* CLASS-WISE TOTAL STUDENTS COUNT (DYNAMIC FROM DATABASE) */}
+          <section
+            className="teacher-fees-section"
+            aria-label="Class-Wise Total Students"
+          >
+            <div className="teacher-fees-counts-header">
+              <div>
+                <h2>Class-Wise Total Students</h2>
+                <p className="teacher-fees-description" style={{ marginBottom: 0 }}>
+                  {isClassTeacherScoped
+                    ? `Live student count from PostgreSQL for ${assignedClassDisplayLabel}.`
+                    : "Dynamically calculated eligible students per class from PostgreSQL."}
+                </p>
+              </div>
+
+              <div className="teacher-fees-counts-controls">
+                {classCountsData &&
+                  classCountsData.availableAcademicYears.length > 0 && (
+                    <select
+                      aria-label="Academic Year"
+                      className="teacher-fees-year-select"
+                      value={selectedAcademicYear}
+                      onChange={(e) => handleAcademicYearChange(e.target.value)}
+                    >
+                      <option value="All">All Academic Years</option>
+                      {classCountsData.availableAcademicYears.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                <button
+                  type="button"
+                  className="teacher-fees-search-clear"
+                  onClick={() => {
+                    void loadCounts();
+                    setReloadNonce((n) => n + 1);
+                  }}
+                  disabled={loadingCounts || loadingStudents}
+                >
+                  {loadingCounts || loadingStudents ? "Refreshing..." : "↻ Refresh"}
+                </button>
+              </div>
+            </div>
+
+            {countsError && (
+              <div className="teacher-fees-alert error" style={{ marginTop: 14 }}>
+                {countsError}
+              </div>
+            )}
+
+            {loadingCounts ? (
+              <p className="teacher-fees-description" style={{ marginTop: 14, marginBottom: 0 }}>
+                Calculating student counts from database...
+              </p>
+            ) : (
+              <div className="teacher-fees-counts-grid">
+                {(classCountsData?.classCounts ?? []).map((item) => (
+                  <div
+                    key={`${item.classKey}-${item.section ?? "all"}`}
+                    className="teacher-fees-count-card"
+                  >
+                    <span>{item.displayLabel}</span>
+                    <strong>{item.totalStudents}</strong>
+                    <small>
+                      {item.totalStudents === 1
+                        ? "Eligible Student"
+                        : "Eligible Students"}
+                    </small>
+                  </div>
+                ))}
+
+                {(!classCountsData || classCountsData.classCounts.length === 0) && (
+                  <div className="teacher-fees-count-card">
+                    <span>
+                      {isClassTeacherScoped
+                        ? assignedClassDisplayLabel
+                        : "Total Students"}
+                    </span>
+                    <strong>{totalRecords}</strong>
+                    <small>
+                      {totalRecords === 1
+                        ? "Eligible Student"
+                        : "Eligible Students"}
+                    </small>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
           {/* UPDATE STUDENT FEE */}
       <section className="teacher-fees-section">
         <div
@@ -918,25 +1102,40 @@ export default function TeacherFees() {
 
         <div className="teacher-fees-filter-grid teacher-fees-filter-grid-four">
           <div className="teacher-fees-field">
-            <label>Select Class</label>
-            <select
-              value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
-            >
-              <option value="All Classes">All Classes</option>
-              <option value="6">6th Class</option>
-              <option value="7">7th Class</option>
-              <option value="8">8th Class</option>
-              <option value="9">9th Class</option>
-              <option value="10">10th Class</option>
-            </select>
+            <label>{isClassTeacherScoped ? "Assigned Class" : "Select Class"}</label>
+            {isClassTeacherScoped ? (
+              <input
+                type="text"
+                value={assignedClassDisplayLabel}
+                readOnly
+                aria-label="Assigned Class"
+              />
+            ) : (
+              <select
+                value={selectedClass}
+                onChange={(e) => {
+                  setSelectedClass(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="All Classes">All Classes</option>
+                {(classCountsData?.classCounts ?? []).map((item) => (
+                  <option key={item.displayLabel} value={item.displayLabel}>
+                    {item.displayLabel} ({item.totalStudents})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="teacher-fees-field">
             <label>Select Term</label>
             <select
               value={selectedTerm}
-              onChange={(e) => setSelectedTerm(e.target.value)}
+              onChange={(e) => {
+                setSelectedTerm(e.target.value);
+                setPage(1);
+              }}
             >
               <option value="1">Term 1</option>
               <option value="2">Term 2</option>
@@ -949,7 +1148,10 @@ export default function TeacherFees() {
             <label>Select Fee Status</label>
             <select
               value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
+              onChange={(e) => {
+                setSelectedStatus(e.target.value);
+                setPage(1);
+              }}
             >
               <option value="All Statuses">All Statuses</option>
               <option value="Fully Paid">Fully Paid</option>
@@ -959,16 +1161,27 @@ export default function TeacherFees() {
           </div>
 
           <div className="teacher-fees-field">
-            <label htmlFor="sort-annual-fee">Sort by Total Annual Fee</label>
+            <label htmlFor="sort-annual-fee">Sort By</label>
             <select
               id="sort-annual-fee"
-              value={sortOrder}
+              value={sortDropdownValue}
               onChange={(e) =>
-                setSortOrder(e.target.value as "desc" | "asc")
+                handleSortOrGenderChange(e.target.value as SortDropdownValue)
               }
             >
-              <option value="desc">Highest to Lowest</option>
-              <option value="asc">Lowest to Highest</option>
+              <optgroup label="Sort Options">
+                <option value="FEE_ASC">Total Annual Fee – Low to High</option>
+                <option value="FEE_DESC">Total Annual Fee – High to Low</option>
+                <option value="NAME_ASC">Student Name – A to Z</option>
+                <option value="NAME_DESC">Student Name – Z to A</option>
+                <option value="ID_ASC">Student ID – Low to High</option>
+                <option value="ID_DESC">Student ID – High to Low</option>
+              </optgroup>
+              <optgroup label="Student Selection">
+                <option value="ALL">All Students</option>
+                <option value="BOYS">Boys</option>
+                <option value="GIRLS">Girls</option>
+              </optgroup>
             </select>
           </div>
         </div>
@@ -985,27 +1198,35 @@ export default function TeacherFees() {
 
       {/* STUDENT FEE TABLE */}
       <section className="teacher-fees-section teacher-fees-table-section">
-        <h2>
-          Total All Students (Term {termNumber}): {filteredStudents.length}
-        </h2>
+        <div className="additional-list-header" style={{ marginBottom: 10 }}>
+          <h2 style={{ marginBottom: 0 }}>
+            {isClassTeacherScoped
+              ? `${assignedClassDisplayLabel} — Total Students: ${dbTotalStudentsForSelectedScope}`
+              : `Total Students (Term ${termNumber}): ${dbTotalStudentsForSelectedScope}`}
+          </h2>
+          <span className="additional-list-count">
+            Showing <strong>{students.length}</strong> of{" "}
+            <strong>{totalRecords}</strong> students (Page{" "}
+            <strong>{page}</strong> of <strong>{totalPages}</strong>)
+          </span>
+        </div>
 
         <p className="teacher-fees-description">
-          Student Fee List for Term {termNumber}
+          Student Fee List for Term {termNumber} ·{" "}
+          <strong>{GENDER_SELECTION_LABELS[genderSelection]}</strong> · Sorted
+          by: <strong>{SORT_OPTION_LABELS[sortBy]}</strong>
         </p>
 
         <div className="teacher-fees-search-row">
           <input
             type="text"
-            placeholder="Search by Student ID / Admission ID / ID Card Number"
+            placeholder="Search by Student ID / Admission ID / ID Card Number / Name"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setTableSearchResults(null);
-            }}
+            onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                void handleTableSearch();
+                handleTableSearch();
               }
             }}
           />
@@ -1013,7 +1234,7 @@ export default function TeacherFees() {
           <button
             type="button"
             className="teacher-fees-primary-btn teacher-fees-inline-search-btn"
-            onClick={() => void handleTableSearch()}
+            onClick={handleTableSearch}
             disabled={tableSearching}
           >
             {tableSearching ? "Searching..." : "Search"}
@@ -1051,7 +1272,7 @@ export default function TeacherFees() {
             </thead>
 
             <tbody>
-              {filteredStudents.map((student) => {
+              {students.map((student) => {
                 const termPaid = getTermPaid(student, termNumber);
                 const termFee = getTermFee(student);
                 const due = getTermDue(student, termNumber);
@@ -1133,7 +1354,7 @@ export default function TeacherFees() {
                 );
               })}
 
-              {filteredStudents.length === 0 && (
+              {students.length === 0 && (
                 <tr>
                   <td colSpan={11} className="teacher-fees-empty">
                     {loadingStudents
@@ -1141,9 +1362,11 @@ export default function TeacherFees() {
                       : loadError
                         ? "Unable to load student fee records."
                         : hasTableSearchQuery
-                          ? "No student found matching the provided identifier."
-                          : students.length === 0
-                            ? "No student fee records available."
+                          ? "No student found matching the provided query in your class."
+                          : dbTotalStudentsForSelectedScope === 0
+                            ? isClassTeacherScoped
+                              ? `No students enrolled in ${assignedClassDisplayLabel} yet.`
+                              : "No student fee records available."
                             : "No students found for the selected filters."}
                   </td>
                 </tr>
@@ -1151,12 +1374,58 @@ export default function TeacherFees() {
             </tbody>
           </table>
         </div>
+
+        <div className="additional-pagination-bar">
+          <span className="additional-pagination-count">
+            Showing <strong>{students.length}</strong> of{" "}
+            <strong>{totalRecords}</strong> students (Page{" "}
+            <strong>{page}</strong> of <strong>{totalPages}</strong>)
+          </span>
+
+          <div className="additional-pagination-controls">
+            <button
+              type="button"
+              className="additional-page-btn"
+              disabled={page <= 1 || loadingStudents}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </button>
+
+            {Array.from({ length: totalPages }, (_, index) => index + 1).map(
+              (pageNum) => (
+                <button
+                  type="button"
+                  key={pageNum}
+                  aria-current={pageNum === page ? "page" : undefined}
+                  className={`additional-page-btn ${
+                    pageNum === page ? "active" : ""
+                  }`}
+                  disabled={loadingStudents}
+                  onClick={() => setPage(pageNum)}
+                >
+                  {pageNum}
+                </button>
+              )
+            )}
+
+            <button
+              type="button"
+              className="additional-page-btn"
+              disabled={page >= totalPages || loadingStudents}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </section>
         </>
       ) : activeTab === "additional" ? (
         <AdditionalFeesTab
           onFeeUpdated={() => {
-            void loadAllStudents();
+            void loadCounts();
+            setReloadNonce((n) => n + 1);
           }}
         />
       ) : (

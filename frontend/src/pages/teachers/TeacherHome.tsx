@@ -52,6 +52,8 @@ function getLoadErrorMessage(err: unknown): string {
 export default function TeacherHome() {
   const [teacher, setTeacher] = useState<Teacher>(emptyTeacher);
   const [classStudents, setClassStudents] = useState<ClassStudent[]>([]);
+  const [classStudentsLoading, setClassStudentsLoading] = useState(true);
+  const [classStudentsError, setClassStudentsError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isEditing, setIsEditing] = useState(false);
@@ -65,37 +67,58 @@ export default function TeacherHome() {
     newPassword: "",
   });
 
-  useEffect(() => {
-    let cancelled = false;
-
-    Promise.all([
-      getCurrentTeacher(),
-      getMyClassStudents().catch(() => ({
-        classTeacherFor: "",
-        students: [],
-        representatives: [],
-      })),
-    ])
-      .then(([teacherData, classData]) => {
-        if (!cancelled) {
-          setTeacher(teacherData);
-          setClassStudents(classData.students);
-          setError("");
+  const applyTeacherDashboardLoad = (
+    isCancelled: () => boolean
+  ) => {
+    getCurrentTeacher()
+      .then(async (teacherData) => {
+        if (isCancelled()) return;
+        setTeacher(teacherData);
+        setError("");
+        const hasAssignedClass = Boolean(teacherData.classTeacherFor?.trim());
+        if (!hasAssignedClass) {
+          setClassStudents([]);
+          setClassStudentsError("");
+          setClassStudentsLoading(false);
+          return;
+        }
+        setClassStudentsLoading(true);
+        setClassStudentsError("");
+        try {
+          const classData = await getMyClassStudents();
+          if (!isCancelled()) {
+            setClassStudents(Array.isArray(classData.students) ? classData.students : []);
+          }
+        } catch (classErr) {
+          if (!isCancelled()) {
+            setClassStudents([]);
+            setClassStudentsError(getLoadErrorMessage(classErr));
+          }
+        } finally {
+          if (!isCancelled()) {
+            setClassStudentsLoading(false);
+          }
         }
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setTeacher(emptyTeacher);
           setClassStudents([]);
+          setClassStudentsError("");
+          setClassStudentsLoading(false);
           setError(getLoadErrorMessage(err));
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setLoading(false);
         }
       });
+  };
 
+  useEffect(() => {
+    let cancelled = false;
+    applyTeacherDashboardLoad(() => cancelled);
     return () => {
       cancelled = true;
     };
@@ -103,27 +126,10 @@ export default function TeacherHome() {
 
   const handleRetry = () => {
     setLoading(true);
+    setClassStudentsLoading(true);
     setError("");
-    Promise.all([
-      getCurrentTeacher(),
-      getMyClassStudents().catch(() => ({
-        classTeacherFor: "",
-        students: [],
-        representatives: [],
-      })),
-    ])
-      .then(([teacherData, classData]) => {
-        setTeacher(teacherData);
-        setClassStudents(classData.students);
-      })
-      .catch((err) => {
-        setTeacher(emptyTeacher);
-        setClassStudents([]);
-        setError(getLoadErrorMessage(err));
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+    setClassStudentsError("");
+    applyTeacherDashboardLoad(() => false);
   };
 
   const handleStartEdit = () => {
@@ -518,6 +524,14 @@ export default function TeacherHome() {
         {!teacher.classTeacherFor ? (
           <p className="teacher-muted-note">
             You are not currently assigned as a class teacher.
+          </p>
+        ) : classStudentsLoading ? (
+          <p className="teacher-muted-note">
+            Loading students for {teacher.classTeacherFor}...
+          </p>
+        ) : classStudentsError ? (
+          <p className="teacher-muted-note" role="alert">
+            {classStudentsError}
           </p>
         ) : classStudents.length === 0 ? (
           <p className="teacher-muted-note">

@@ -4,6 +4,9 @@ import com.school.common.exception.ResourceNotFoundException;
 import com.school.fee.dto.*;
 import com.school.student.Student;
 import com.school.student.StudentRepository;
+import com.school.teacher.ClassAssignmentMatcher;
+import com.school.teacher.Teacher;
+import com.school.teacher.TeacherService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -28,7 +31,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -84,15 +89,23 @@ public class FeeService {
                     COALESCE(lf.term_2_paid, 0)::NUMERIC(12,2) AS term_2_paid,
                     COALESCE(lf.term_3_paid, 0)::NUMERIC(12,2) AS term_3_paid,
                     COALESCE(lf.term_4_paid, 0)::NUMERIC(12,2) AS term_4_paid,
-                    se.event_name::TEXT AS event_name
+                    se.event_name::TEXT AS event_name,
+                    COALESCE(NULLIF(TRIM(s.gender), ''), TRIM(COALESCE(a.gender, '')))::VARCHAR AS gender
                 FROM students s
-                LEFT JOIN admissions a
-                    ON s.admission_id = a.id
-                    OR (s.admission_id IS NULL AND s.id_card_number IS NOT NULL AND LOWER(TRIM(s.id_card_number)) = LOWER(TRIM(a.id_card_number)))
+                LEFT JOIN LATERAL (
+                    SELECT a_inner.*
+                    FROM admissions a_inner
+                    WHERE a_inner.id = s.admission_id
+                       OR (s.admission_id IS NULL AND s.id_card_number IS NOT NULL
+                           AND LOWER(TRIM(a_inner.id_card_number)) = LOWER(TRIM(s.id_card_number)))
+                    ORDER BY CASE WHEN a_inner.id = s.admission_id THEN 0 ELSE 1 END, a_inner.id DESC
+                    LIMIT 1
+                ) a ON TRUE
                 LEFT JOIN latest_fees lf
                     ON lf.student_id = s.id
                 LEFT JOIN student_events se
                     ON se.student_id = s.id
+                WHERE LOWER(TRIM(COALESCE(a.status, ''))) NOT IN ('rejected', 'inactive', 'deleted', 'withdrawn', 'cancelled')
 
                 UNION ALL
 
@@ -111,13 +124,15 @@ public class FeeService {
                     0::NUMERIC(12,2) AS term_2_paid,
                     0::NUMERIC(12,2) AS term_3_paid,
                     0::NUMERIC(12,2) AS term_4_paid,
-                    NULL::TEXT AS event_name
+                    NULL::TEXT AS event_name,
+                    TRIM(COALESCE(a.gender, ''))::VARCHAR AS gender
                 FROM admissions a
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM students s
-                    WHERE s.admission_id = a.id
-                       OR (s.id_card_number IS NOT NULL AND LOWER(TRIM(s.id_card_number)) = LOWER(TRIM(a.id_card_number)))
-                )
+                WHERE LOWER(TRIM(COALESCE(a.status, ''))) NOT IN ('rejected', 'inactive', 'deleted', 'withdrawn', 'cancelled')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM students s
+                      WHERE s.admission_id = a.id
+                         OR (s.id_card_number IS NOT NULL AND LOWER(TRIM(s.id_card_number)) = LOWER(TRIM(a.id_card_number)))
+                  )
             )
             """;
 
@@ -127,19 +142,20 @@ public class FeeService {
     private final AdditionalFeePaymentRepository additionalFeePaymentRepository;
     private final StudentRepository studentRepository;
     private final PlatformTransactionManager transactionManager;
+    private final TeacherService teacherService;
     private volatile boolean paidAtColumnEnsured;
 
     public FeeService(
             FeeRepository feeRepository,
             FeePaymentRepository paymentRepository) {
-        this(feeRepository, paymentRepository, null, null, null, null);
+        this(feeRepository, paymentRepository, null, null, null, null, null);
     }
 
     public FeeService(
             FeeRepository feeRepository,
             FeePaymentRepository paymentRepository,
             JdbcTemplate jdbcTemplate) {
-        this(feeRepository, paymentRepository, jdbcTemplate, null, null, null);
+        this(feeRepository, paymentRepository, jdbcTemplate, null, null, null, null);
     }
 
     public FeeService(
@@ -148,7 +164,17 @@ public class FeeService {
             JdbcTemplate jdbcTemplate,
             AdditionalFeePaymentRepository additionalFeePaymentRepository,
             StudentRepository studentRepository) {
-        this(feeRepository, paymentRepository, jdbcTemplate, additionalFeePaymentRepository, studentRepository, null);
+        this(feeRepository, paymentRepository, jdbcTemplate, additionalFeePaymentRepository, studentRepository, null, null);
+    }
+
+    public FeeService(
+            FeeRepository feeRepository,
+            FeePaymentRepository paymentRepository,
+            JdbcTemplate jdbcTemplate,
+            AdditionalFeePaymentRepository additionalFeePaymentRepository,
+            StudentRepository studentRepository,
+            PlatformTransactionManager transactionManager) {
+        this(feeRepository, paymentRepository, jdbcTemplate, additionalFeePaymentRepository, studentRepository, transactionManager, null);
     }
 
     @Autowired
@@ -158,13 +184,15 @@ public class FeeService {
             JdbcTemplate jdbcTemplate,
             AdditionalFeePaymentRepository additionalFeePaymentRepository,
             StudentRepository studentRepository,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            TeacherService teacherService) {
         this.feeRepository = feeRepository;
         this.paymentRepository = paymentRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.additionalFeePaymentRepository = additionalFeePaymentRepository;
         this.studentRepository = studentRepository;
         this.transactionManager = transactionManager;
+        this.teacherService = teacherService;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -416,15 +444,31 @@ public class FeeService {
 
     @Transactional(readOnly = true)
     public List<StudentFeeDto> getAllFees() {
-        return feeRepository.findAll()
-                .stream()
+        return getAllFees(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentFeeDto> getAllFees(Authentication authentication) {
+        FeeAccessScope scope = resolveOptionalScope(authentication);
+        List<Fee> fees = feeRepository.findAll();
+        if (scope == null || scope.isAdmin()) {
+            return fees.stream().map(this::toDto).toList();
+        }
+        return filterFeesByAssignedClass(fees, scope.assignedClass()).stream()
                 .map(this::toDto)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public StudentFeeDto getFeeById(Long id) {
-        return toDto(findFee(id));
+        return getFeeById(id, null);
+    }
+
+    @Transactional(readOnly = true)
+    public StudentFeeDto getFeeById(Long id, Authentication authentication) {
+        Fee fee = findFee(id);
+        enforceStudentRecordOwnership(fee.getStudentId(), authentication);
+        return toDto(fee);
     }
 
     @Transactional(readOnly = true)
@@ -513,6 +557,14 @@ public class FeeService {
     public PaymentResponseDto addPayment(
             Long feeId,
             PaymentRequest request) {
+        return addPayment(feeId, request, null);
+    }
+
+    @Transactional
+    public PaymentResponseDto addPayment(
+            Long feeId,
+            PaymentRequest request,
+            Authentication authentication) {
 
         if (request == null) {
             throw new IllegalArgumentException(
@@ -520,6 +572,7 @@ public class FeeService {
         }
 
         Fee fee = findFee(feeId);
+        enforceStudentRecordOwnership(fee.getStudentId(), authentication);
 
         if (request.termNumber() == null ||
                 request.termNumber() < 1 ||
@@ -601,19 +654,32 @@ public class FeeService {
     }
 
     private void enforceStudentRecordOwnership(Long targetStudentId, Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated() || studentRepository == null) {
+        if (authentication == null || !authentication.isAuthenticated()) {
             return;
         }
-        boolean isPrivileged = authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority())
-                        || "ROLE_SUPER_ADMIN".equalsIgnoreCase(a.getAuthority())
-                        || "ROLE_TEACHER".equalsIgnoreCase(a.getAuthority()));
-        if (isPrivileged) {
+        boolean isAdmin = hasRole(authentication, "ROLE_ADMIN") || hasRole(authentication, "ROLE_SUPER_ADMIN");
+        if (isAdmin) {
             return;
         }
-        boolean isStudent = authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_STUDENT".equalsIgnoreCase(a.getAuthority()));
-        if (!isStudent) {
+        if (hasRole(authentication, "ROLE_TEACHER")) {
+            FeeAccessScope scope = resolveFeeAccessScope(authentication, false);
+            if (scope != null && !scope.isAdmin()) {
+                if (targetStudentId == null || studentRepository == null) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied.");
+                }
+                Student target = studentRepository.findById(targetStudentId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Student record not found."));
+                if (!ClassAssignmentMatcher.matchesAssignedClass(target.getStudentClass(), scope.assignedClass())) {
+                    throw new ResponseStatusException(
+                            HttpStatus.FORBIDDEN,
+                            "You do not have permission to access fee records outside your assigned class (" + scope.assignedClass() + ")."
+                    );
+                }
+            }
+            return;
+        }
+        boolean isStudent = hasRole(authentication, "ROLE_STUDENT");
+        if (!isStudent || studentRepository == null) {
             return;
         }
         String identifier = trimToNull(authentication.getName());
@@ -629,8 +695,17 @@ public class FeeService {
 
     @Transactional(readOnly = true)
     public List<StudentFeeDto> getPendingFees() {
-        return feeRepository.findPendingFees()
-                .stream()
+        return getPendingFees(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudentFeeDto> getPendingFees(Authentication authentication) {
+        FeeAccessScope scope = resolveOptionalScope(authentication);
+        List<Fee> pending = feeRepository.findPendingFees();
+        if (scope == null || scope.isAdmin()) {
+            return pending.stream().map(this::toDto).toList();
+        }
+        return filterFeesByAssignedClass(pending, scope.assignedClass()).stream()
                 .map(this::toDto)
                 .toList();
     }
@@ -674,7 +749,7 @@ public class FeeService {
             String studentId,
             String admissionId,
             String idCardNumber) {
-        return searchTeacherStudentFees(null, studentId, admissionId, idCardNumber);
+        return searchTeacherStudentFees((Authentication) null, null, studentId, admissionId, idCardNumber, null);
     }
 
     @Transactional(readOnly = true)
@@ -683,10 +758,33 @@ public class FeeService {
             String studentId,
             String admissionId,
             String idCardNumber) {
+        return searchTeacherStudentFees((Authentication) null, query, studentId, admissionId, idCardNumber, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeacherStudentFeeDto> searchTeacherStudentFees(
+            Authentication authentication,
+            String query,
+            String studentId,
+            String admissionId,
+            String idCardNumber) {
+        return searchTeacherStudentFees(authentication, query, studentId, admissionId, idCardNumber, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeacherStudentFeeDto> searchTeacherStudentFees(
+            Authentication authentication,
+            String query,
+            String studentId,
+            String admissionId,
+            String idCardNumber,
+            String academicYear) {
+        FeeAccessScope scope = resolveFeeAccessScope(authentication, true);
         String trimmedQuery = trimToNull(query);
         String trimmedStudentId = trimToNull(studentId);
         String trimmedAdmissionId = trimToNull(admissionId);
         String trimmedIdCardNumber = trimToNull(idCardNumber);
+        String normalizedAcademicYear = normalizeAcademicYearFilter(academicYear);
 
         StringBuilder sql = new StringBuilder(UNIFIED_STUDENT_FEE_CTE)
                 .append("SELECT * FROM unified_students WHERE 1=1");
@@ -728,9 +826,251 @@ public class FeeService {
             params.add(trimmedIdCardNumber);
         }
 
+        if (normalizedAcademicYear != null) {
+            sql.append(" AND (academic_year IS NULL OR LOWER(TRIM(academic_year)) = LOWER(?))");
+            params.add(normalizedAcademicYear);
+        }
+
         sql.append(" ORDER BY COALESCE(student_id, 999999999), COALESCE(admission_id, 999999999)");
 
-        return jdbcTemplate.query(sql.toString(), this::mapTeacherStudentFeeDto, params.toArray());
+        List<TeacherStudentFeeDto> matches = deduplicateStudentFeeRows(
+                jdbcTemplate.query(sql.toString(), this::mapTeacherStudentFeeDto, params.toArray())
+        );
+        if (scope == null || scope.isAdmin()) {
+            return matches;
+        }
+
+        List<TeacherStudentFeeDto> authorizedMatches = matches.stream()
+                .filter(dto -> ClassAssignmentMatcher.matchesAssignedClass(dto.getClassName(), scope.assignedClass()))
+                .toList();
+
+        boolean hasLookupFilter = trimmedQuery != null
+                || trimmedStudentId != null
+                || trimmedAdmissionId != null
+                || trimmedIdCardNumber != null;
+
+        if (hasLookupFilter && !matches.isEmpty() && authorizedMatches.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You do not have permission to access students outside your assigned class (" + scope.assignedClass() + ")."
+            );
+        }
+
+        return authorizedMatches;
+    }
+
+    @Transactional(readOnly = true)
+    public TeacherStudentFeePageResponseDto getTeacherStudentFeePage(
+            Authentication authentication,
+            String query,
+            String classFilter,
+            Integer term,
+            String status,
+            String gender,
+            String sortBy,
+            String academicYear,
+            int page,
+            int size) {
+        FeeAccessScope scope = resolveFeeAccessScope(authentication, false);
+        String trimmedQuery = trimToNull(query);
+        String trimmedClassFilter = trimToNull(classFilter);
+        String trimmedStatus = trimToNull(status);
+        String normalizedAcademicYear = normalizeAcademicYearFilter(academicYear);
+        String normalizedGender = normalizeGenderSelection(gender);
+        String normalizedSort = normalizeSortSelection(sortBy);
+        int normalizedTerm = (term != null && term >= 1 && term <= 4) ? term : 1;
+        int pageSize = size <= 0 ? 5 : Math.min(size, 5);
+
+        StringBuilder sql = new StringBuilder(UNIFIED_STUDENT_FEE_CTE)
+                .append("SELECT * FROM unified_students WHERE 1=1");
+        List<Object> params = new ArrayList<>();
+        if (normalizedAcademicYear != null) {
+            sql.append(" AND (academic_year IS NULL OR LOWER(TRIM(academic_year)) = LOWER(?))");
+            params.add(normalizedAcademicYear);
+        }
+        sql.append(" ORDER BY COALESCE(student_id, 999999999), COALESCE(admission_id, 999999999)");
+
+        List<TeacherStudentFeeDto> allRows = deduplicateStudentFeeRows(
+                jdbcTemplate.query(sql.toString(), this::mapTeacherStudentFeeDto, params.toArray())
+        );
+
+        List<TeacherStudentFeeDto> authorizedRows = scope.isAdmin()
+                ? allRows
+                : allRows.stream()
+                        .filter(dto -> ClassAssignmentMatcher.matchesAssignedClass(dto.getClassName(), scope.assignedClass()))
+                        .toList();
+
+        if (!scope.isAdmin() && trimmedQuery != null) {
+            List<TeacherStudentFeeDto> anySearchMatch = allRows.stream()
+                    .filter(dto -> matchesTableSearch(dto, trimmedQuery))
+                    .toList();
+            boolean authorizedHasMatch = authorizedRows.stream()
+                    .anyMatch(dto -> matchesTableSearch(dto, trimmedQuery));
+            if (!anySearchMatch.isEmpty() && !authorizedHasMatch) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "You do not have permission to access students outside your assigned class (" + scope.assignedClass() + ")."
+                );
+            }
+        }
+
+        List<TeacherStudentFeeDto> filteredAndSorted = authorizedRows.stream()
+                .filter(dto -> matchesTableSearch(dto, trimmedQuery))
+                .filter(dto -> !scope.isAdmin()
+                        || trimmedClassFilter == null
+                        || "All Classes".equalsIgnoreCase(trimmedClassFilter)
+                        || ClassAssignmentMatcher.matchesAssignedClass(dto.getClassName(), trimmedClassFilter))
+                .filter(dto -> trimmedStatus == null
+                        || "All Statuses".equalsIgnoreCase(trimmedStatus)
+                        || computeTermStatus(dto, normalizedTerm).equalsIgnoreCase(trimmedStatus))
+                .filter(dto -> matchesGenderSelection(dto.getGender(), normalizedGender))
+                .sorted(buildStudentFeeComparator(normalizedSort))
+                .toList();
+
+        long totalRecords = filteredAndSorted.size();
+        int totalPages = Math.max(1, (int) Math.ceil(totalRecords / (double) pageSize));
+        int safePage = Math.max(1, Math.min(page, totalPages));
+        int fromIndex = (safePage - 1) * pageSize;
+        int toIndex = Math.min(fromIndex + pageSize, filteredAndSorted.size());
+        List<TeacherStudentFeeDto> pageRecords = fromIndex < toIndex
+                ? filteredAndSorted.subList(fromIndex, toIndex)
+                : List.of();
+
+        String assignedClass = scope.isAdmin() ? null : scope.assignedClass();
+        ClassAssignmentMatcher.ParsedClass parsedAssigned = assignedClass != null
+                ? ClassAssignmentMatcher.parse(assignedClass)
+                : null;
+        String assignedClassDisplay = parsedAssigned != null
+                ? parsedAssigned.displayLabel()
+                : (assignedClass != null ? assignedClass : "All Classes");
+
+        return new TeacherStudentFeePageResponseDto(
+                pageRecords,
+                totalRecords,
+                safePage,
+                pageSize,
+                totalPages,
+                assignedClass,
+                assignedClassDisplay
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public FeeClassCountsResponseDto getClassStudentCounts(
+            Authentication authentication,
+            String academicYear) {
+        FeeAccessScope scope = resolveFeeAccessScope(authentication, false);
+        String normalizedAcademicYear = normalizeAcademicYearFilter(academicYear);
+
+        StringBuilder sql = new StringBuilder(UNIFIED_STUDENT_FEE_CTE)
+                .append("""
+                        SELECT
+                            TRIM(COALESCE(class_name, '')) AS raw_class_name,
+                            COUNT(DISTINCT COALESCE(
+                                'S:' || student_id::TEXT,
+                                'A:' || admission_id::TEXT,
+                                'C:' || LOWER(TRIM(id_card_number))
+                            )) AS student_count
+                        FROM unified_students
+                        WHERE 1=1
+                        """);
+        List<Object> params = new ArrayList<>();
+        if (normalizedAcademicYear != null) {
+            sql.append(" AND (academic_year IS NULL OR LOWER(TRIM(academic_year)) = LOWER(?))");
+            params.add(normalizedAcademicYear);
+        }
+        sql.append(" GROUP BY TRIM(COALESCE(class_name, ''))");
+
+        List<RawClassCountRow> rawRows = jdbcTemplate.query(
+                sql.toString(),
+                (rs, rowNum) -> new RawClassCountRow(
+                        rs.getString("raw_class_name"),
+                        rs.getLong("student_count")
+                ),
+                params.toArray()
+        );
+
+        List<String> academicYears = loadAvailableAcademicYears();
+
+        if (!scope.isAdmin()) {
+            long assignedTotal = rawRows.stream()
+                    .filter(row -> ClassAssignmentMatcher.matchesAssignedClass(row.rawClassName(), scope.assignedClass()))
+                    .mapToLong(RawClassCountRow::studentCount)
+                    .sum();
+
+            ClassAssignmentMatcher.ParsedClass assignedParsed = ClassAssignmentMatcher.parse(scope.assignedClass());
+            String classKey = assignedParsed != null ? assignedParsed.classKey() : scope.assignedClass();
+            String className = assignedParsed != null ? assignedParsed.className() : scope.assignedClass();
+            String section = assignedParsed != null ? assignedParsed.section() : null;
+            String displayLabel = assignedParsed != null ? assignedParsed.displayLabel() : scope.assignedClass();
+
+            ClassStudentCountDto assignedDto = new ClassStudentCountDto(
+                    classKey,
+                    className,
+                    section,
+                    displayLabel,
+                    assignedTotal
+            );
+
+            return new FeeClassCountsResponseDto(
+                    scope.assignedClass(),
+                    displayLabel,
+                    normalizedAcademicYear,
+                    assignedTotal,
+                    List.of(assignedDto),
+                    academicYears
+            );
+        }
+
+        Map<String, ClassStudentCountAccumulator> grouped = new LinkedHashMap<>();
+        for (RawClassCountRow row : rawRows) {
+            ClassAssignmentMatcher.ParsedClass parsed = ClassAssignmentMatcher.parse(row.rawClassName());
+            String key;
+            String classKey;
+            String className;
+            String section;
+            String displayLabel;
+            int sortOrder;
+
+            if (parsed == null) {
+                key = "UNASSIGNED";
+                classKey = "UNASSIGNED";
+                className = "Unassigned";
+                section = null;
+                displayLabel = "Unassigned";
+                sortOrder = 9999;
+            } else {
+                key = parsed.classKey() + "|" + (parsed.section() != null ? parsed.section() : "");
+                classKey = parsed.classKey();
+                className = parsed.className();
+                section = parsed.section();
+                displayLabel = parsed.displayLabel();
+                sortOrder = parsed.sortOrder();
+            }
+
+            grouped.computeIfAbsent(key, k -> new ClassStudentCountAccumulator(
+                    classKey, className, section, displayLabel, sortOrder
+            )).add(row.studentCount());
+        }
+
+        List<ClassStudentCountDto> counts = grouped.values().stream()
+                .sorted(Comparator
+                        .comparingInt(ClassStudentCountAccumulator::sortOrder)
+                        .thenComparing(acc -> acc.section() != null ? acc.section() : "")
+                        .thenComparing(ClassStudentCountAccumulator::displayLabel, String.CASE_INSENSITIVE_ORDER))
+                .map(ClassStudentCountAccumulator::toDto)
+                .toList();
+
+        long totalStudents = counts.stream().mapToLong(ClassStudentCountDto::totalStudents).sum();
+
+        return new FeeClassCountsResponseDto(
+                null,
+                "All Classes",
+                normalizedAcademicYear,
+                totalStudents,
+                counts,
+                academicYears
+        );
     }
 
     @Transactional(readOnly = true)
@@ -738,7 +1078,7 @@ public class FeeService {
             String studentId,
             String admissionId,
             String idCardNumber) {
-        return findTeacherStudentFee(null, studentId, admissionId, idCardNumber);
+        return findTeacherStudentFee(null, studentId, admissionId, idCardNumber, null);
     }
 
     @Transactional(readOnly = true)
@@ -747,6 +1087,16 @@ public class FeeService {
             String studentId,
             String admissionId,
             String idCardNumber) {
+        return findTeacherStudentFee(query, studentId, admissionId, idCardNumber, null);
+    }
+
+    @Transactional(readOnly = true)
+    public TeacherStudentFeeDto findTeacherStudentFee(
+            String query,
+            String studentId,
+            String admissionId,
+            String idCardNumber,
+            Authentication authentication) {
         String trimmedQuery = trimToNull(query);
         String trimmedStudentId = trimToNull(studentId);
         String trimmedAdmissionId = trimToNull(admissionId);
@@ -760,10 +1110,12 @@ public class FeeService {
         }
 
         List<TeacherStudentFeeDto> matches = searchTeacherStudentFees(
+                authentication,
                 trimmedQuery,
                 trimmedStudentId,
                 trimmedAdmissionId,
-                trimmedIdCardNumber
+                trimmedIdCardNumber,
+                null
         );
 
         if (matches.isEmpty()) {
@@ -829,9 +1181,10 @@ public class FeeService {
             );
         }
 
+        resolveFeeAccessScope(authentication, true);
         ensurePaidAtColumnExists();
         if (paymentRequestId != null && paymentRepository != null && paymentRepository.existsByRequestId(paymentRequestId)) {
-            return findTeacherStudentFee(trimmedQuery, trimmedStudentId, trimmedAdmissionId, trimmedIdCardNumber);
+            return findTeacherStudentFee(trimmedQuery, trimmedStudentId, trimmedAdmissionId, trimmedIdCardNumber, authentication);
         }
 
         if (request.tuitionFee() != null && request.tuitionFee().compareTo(BigDecimal.ZERO) < 0) {
@@ -865,7 +1218,8 @@ public class FeeService {
                 trimmedQuery,
                 trimmedStudentId,
                 trimmedAdmissionId,
-                trimmedIdCardNumber
+                trimmedIdCardNumber,
+                authentication
         );
 
         Long resolvedStudentId = matched.getStudentId();
@@ -997,7 +1351,7 @@ public class FeeService {
                 paymentRequestId
         );
 
-        return findTeacherStudentFee(String.valueOf(resolvedStudentId), null, null);
+        return findTeacherStudentFee(null, String.valueOf(resolvedStudentId), null, null, authentication);
     }
 
     private void recordTeacherPaymentTransactions(
@@ -1146,8 +1500,155 @@ public class FeeService {
                 term4Paid,
                 totalPaid,
                 pendingAmount,
-                trimToNull(rs.getString("event_name"))
+                trimToNull(rs.getString("event_name")),
+                trimToNull(rs.getString("gender"))
         );
+    }
+
+    private List<TeacherStudentFeeDto> deduplicateStudentFeeRows(List<TeacherStudentFeeDto> rows) {
+        Map<String, TeacherStudentFeeDto> unique = new LinkedHashMap<>();
+        for (TeacherStudentFeeDto dto : rows) {
+            String key;
+            if (dto.getStudentId() != null) {
+                key = "S:" + dto.getStudentId();
+            } else if (dto.getAdmissionId() != null) {
+                key = "A:" + dto.getAdmissionId();
+            } else if (trimToNull(dto.getIdCardNumber()) != null) {
+                key = "C:" + dto.getIdCardNumber().trim().toLowerCase(Locale.ROOT);
+            } else {
+                key = "R:" + System.identityHashCode(dto);
+            }
+            unique.putIfAbsent(key, dto);
+        }
+        return List.copyOf(unique.values());
+    }
+
+    private boolean matchesTableSearch(TeacherStudentFeeDto dto, String query) {
+        if (query == null) {
+            return true;
+        }
+        String lower = query.toLowerCase(Locale.ROOT);
+        if (dto.getStudentId() != null && String.valueOf(dto.getStudentId()).equals(query)) {
+            return true;
+        }
+        if (dto.getAdmissionId() != null && String.valueOf(dto.getAdmissionId()).equals(query)) {
+            return true;
+        }
+        if (dto.getAdmissionNumber() != null && dto.getAdmissionNumber().trim().equalsIgnoreCase(query)) {
+            return true;
+        }
+        if (dto.getIdCardNumber() != null && dto.getIdCardNumber().toLowerCase(Locale.ROOT).contains(lower)) {
+            return true;
+        }
+        return dto.getStudentName() != null && dto.getStudentName().toLowerCase(Locale.ROOT).contains(lower);
+    }
+
+    private String computeTermStatus(TeacherStudentFeeDto dto, int term) {
+        BigDecimal totalFee = zero(dto.getTotalFee());
+        BigDecimal termFee = totalFee.divide(BigDecimal.valueOf(4), 6, RoundingMode.HALF_UP);
+        BigDecimal paid = switch (term) {
+            case 2 -> zero(dto.getTerm2Paid());
+            case 3 -> zero(dto.getTerm3Paid());
+            case 4 -> zero(dto.getTerm4Paid());
+            default -> zero(dto.getTerm1Paid());
+        };
+        BigDecimal due = termFee.subtract(paid).max(BigDecimal.ZERO);
+        if (due.compareTo(BigDecimal.ZERO) == 0 && paid.compareTo(BigDecimal.ZERO) > 0) {
+            return "Fully Paid";
+        }
+        if (paid.compareTo(BigDecimal.ZERO) > 0) {
+            return "Partially Paid";
+        }
+        return "Not Paid";
+    }
+
+    private String normalizeGenderSelection(String rawGender) {
+        String trimmed = trimToNull(rawGender);
+        if (trimmed == null || "ALL".equalsIgnoreCase(trimmed) || "All Students".equalsIgnoreCase(trimmed)) {
+            return "ALL";
+        }
+        if ("BOYS".equalsIgnoreCase(trimmed) || "Male".equalsIgnoreCase(trimmed)) {
+            return "BOYS";
+        }
+        if ("GIRLS".equalsIgnoreCase(trimmed) || "Female".equalsIgnoreCase(trimmed)) {
+            return "GIRLS";
+        }
+        return "ALL";
+    }
+
+    private boolean matchesGenderSelection(String rawStudentGender, String normalizedGender) {
+        if ("ALL".equals(normalizedGender)) {
+            return true;
+        }
+        String cleanGender = trimToNull(rawStudentGender);
+        if (cleanGender == null) {
+            return false;
+        }
+        if ("BOYS".equals(normalizedGender)) {
+            return "Male".equalsIgnoreCase(cleanGender);
+        }
+        return "Female".equalsIgnoreCase(cleanGender);
+    }
+
+    private String normalizeSortSelection(String rawSort) {
+        String trimmed = trimToNull(rawSort);
+        if (trimmed == null || "desc".equalsIgnoreCase(trimmed) || "FEE_DESC".equalsIgnoreCase(trimmed)) {
+            return "FEE_DESC";
+        }
+        if ("asc".equalsIgnoreCase(trimmed) || "FEE_ASC".equalsIgnoreCase(trimmed)) {
+            return "FEE_ASC";
+        }
+        if ("NAME_ASC".equalsIgnoreCase(trimmed)) {
+            return "NAME_ASC";
+        }
+        if ("NAME_DESC".equalsIgnoreCase(trimmed)) {
+            return "NAME_DESC";
+        }
+        if ("ID_ASC".equalsIgnoreCase(trimmed)) {
+            return "ID_ASC";
+        }
+        if ("ID_DESC".equalsIgnoreCase(trimmed)) {
+            return "ID_DESC";
+        }
+        return "FEE_DESC";
+    }
+
+    private Comparator<TeacherStudentFeeDto> buildStudentFeeComparator(String sortOption) {
+        Comparator<TeacherStudentFeeDto> byNameAsc = Comparator.comparing(
+                dto -> dto.getStudentName() != null ? dto.getStudentName().trim().toLowerCase(Locale.ROOT) : ""
+        );
+        Comparator<TeacherStudentFeeDto> byIdAsc = Comparator.comparing(
+                this::resolveSortStudentId,
+                Comparator.nullsLast(Long::compareTo)
+        );
+
+        return switch (sortOption) {
+            case "FEE_ASC" -> Comparator
+                    .comparing((TeacherStudentFeeDto dto) -> zero(dto.getTotalFee()))
+                    .thenComparing(byNameAsc)
+                    .thenComparing(byIdAsc);
+            case "NAME_ASC" -> byNameAsc.thenComparing(byIdAsc);
+            case "NAME_DESC" -> byNameAsc.reversed().thenComparing(byIdAsc);
+            case "ID_ASC" -> Comparator.comparing(
+                    this::resolveSortStudentId,
+                    Comparator.nullsLast(Long::compareTo)
+            ).thenComparing(byNameAsc);
+            case "ID_DESC" -> Comparator.comparing(
+                    this::resolveSortStudentId,
+                    Comparator.nullsLast(Comparator.reverseOrder())
+            ).thenComparing(byNameAsc);
+            default -> Comparator
+                    .comparing((TeacherStudentFeeDto dto) -> zero(dto.getTotalFee()), Comparator.reverseOrder())
+                    .thenComparing(byNameAsc)
+                    .thenComparing(byIdAsc);
+        };
+    }
+
+    private Long resolveSortStudentId(TeacherStudentFeeDto dto) {
+        if (dto.getStudentId() != null) {
+            return dto.getStudentId();
+        }
+        return dto.getAdmissionId();
     }
 
     private String trimToNull(String value) {
@@ -1171,5 +1672,150 @@ public class FeeService {
         LocalDate now = LocalDate.now();
         int startYear = now.getMonthValue() >= 4 ? now.getYear() : now.getYear() - 1;
         return startYear + "-" + (startYear + 1);
+    }
+
+    private FeeAccessScope resolveOptionalScope(Authentication authentication) {
+        if (authentication == null) {
+            return null;
+        }
+        return resolveFeeAccessScope(authentication, false);
+    }
+
+    private FeeAccessScope resolveFeeAccessScope(Authentication authentication, boolean allowNullScopeWhenUnwired) {
+        if (authentication == null || !authentication.isAuthenticated() || trimToNull(authentication.getName()) == null) {
+            if (allowNullScopeWhenUnwired && teacherService == null) {
+                return null;
+            }
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required.");
+        }
+
+        String username = authentication.getName().trim();
+        if (hasRole(authentication, "ROLE_ADMIN") || hasRole(authentication, "ROLE_SUPER_ADMIN")) {
+            return FeeAccessScope.admin(username);
+        }
+
+        if (!hasRole(authentication, "ROLE_TEACHER")) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only assigned class teachers or administrators can access student fee records."
+            );
+        }
+
+        if (teacherService == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Unable to verify class teacher assignment."
+            );
+        }
+
+        Teacher teacher = teacherService.getTeacherByEmployeeCode(username);
+        String assignedClass = teacher != null ? trimToNull(teacher.getClassTeacherFor()) : null;
+        if (assignedClass == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only assigned class teachers or administrators can access student fee records."
+            );
+        }
+
+        return FeeAccessScope.classTeacher(username, assignedClass);
+    }
+
+    private List<Fee> filterFeesByAssignedClass(List<Fee> fees, String assignedClass) {
+        if (studentRepository == null || fees.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, String> studentClassById = new HashMap<>();
+        for (Student student : studentRepository.findAll()) {
+            if (student.getId() != null) {
+                studentClassById.put(student.getId(), student.getStudentClass());
+            }
+        }
+        return fees.stream()
+                .filter(fee -> fee.getStudentId() != null
+                        && ClassAssignmentMatcher.matchesAssignedClass(
+                        studentClassById.get(fee.getStudentId()),
+                        assignedClass))
+                .toList();
+    }
+
+    private boolean hasRole(Authentication authentication, String role) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> role.equalsIgnoreCase(a.getAuthority()));
+    }
+
+    private String normalizeAcademicYearFilter(String academicYear) {
+        String trimmed = trimToNull(academicYear);
+        if (trimmed == null || "All".equalsIgnoreCase(trimmed) || "All Years".equalsIgnoreCase(trimmed)) {
+            return null;
+        }
+        return trimmed;
+    }
+
+    private List<String> loadAvailableAcademicYears() {
+        if (jdbcTemplate == null) {
+            return List.of();
+        }
+        try {
+            return jdbcTemplate.query(
+                    "SELECT DISTINCT TRIM(academic_year) AS academic_year FROM fees WHERE academic_year IS NOT NULL AND TRIM(academic_year) <> '' ORDER BY academic_year DESC",
+                    (rs, rowNum) -> rs.getString("academic_year")
+            );
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    private record FeeAccessScope(String username, boolean isAdmin, String assignedClass) {
+        static FeeAccessScope admin(String username) {
+            return new FeeAccessScope(username, true, null);
+        }
+
+        static FeeAccessScope classTeacher(String username, String assignedClass) {
+            return new FeeAccessScope(username, false, assignedClass);
+        }
+    }
+
+    private record RawClassCountRow(String rawClassName, long studentCount) {}
+
+    private static final class ClassStudentCountAccumulator {
+        private final String classKey;
+        private final String className;
+        private final String section;
+        private final String displayLabel;
+        private final int sortOrder;
+        private long total;
+
+        ClassStudentCountAccumulator(
+                String classKey,
+                String className,
+                String section,
+                String displayLabel,
+                int sortOrder) {
+            this.classKey = classKey;
+            this.className = className;
+            this.section = section;
+            this.displayLabel = displayLabel;
+            this.sortOrder = sortOrder;
+        }
+
+        void add(long count) {
+            this.total += count;
+        }
+
+        int sortOrder() {
+            return sortOrder;
+        }
+
+        String section() {
+            return section;
+        }
+
+        String displayLabel() {
+            return displayLabel;
+        }
+
+        ClassStudentCountDto toDto() {
+            return new ClassStudentCountDto(classKey, className, section, displayLabel, total);
+        }
     }
 }

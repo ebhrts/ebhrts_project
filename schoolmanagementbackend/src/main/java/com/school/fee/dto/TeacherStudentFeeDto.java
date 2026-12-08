@@ -22,6 +22,7 @@ public class TeacherStudentFeeDto {
     private BigDecimal totalPaid;
     private BigDecimal pendingAmount;
     private String eventName;
+    private String gender;
 
     public TeacherStudentFeeDto() {}
 
@@ -67,6 +68,31 @@ public class TeacherStudentFeeDto {
             BigDecimal totalPaid,
             BigDecimal pendingAmount,
             String eventName) {
+        this(studentId, admissionId, admissionNumber, idCardNumber, studentName, className,
+                feeId, academicYear, tuitionFee, transportFee, totalFee,
+                term1Paid, term2Paid, term3Paid, term4Paid, totalPaid, pendingAmount, eventName, null);
+    }
+
+    public TeacherStudentFeeDto(
+            Long studentId,
+            Long admissionId,
+            String admissionNumber,
+            String idCardNumber,
+            String studentName,
+            String className,
+            Long feeId,
+            String academicYear,
+            BigDecimal tuitionFee,
+            BigDecimal transportFee,
+            BigDecimal totalFee,
+            BigDecimal term1Paid,
+            BigDecimal term2Paid,
+            BigDecimal term3Paid,
+            BigDecimal term4Paid,
+            BigDecimal totalPaid,
+            BigDecimal pendingAmount,
+            String eventName,
+            String gender) {
         this.studentId = studentId;
         this.admissionId = admissionId;
         this.admissionNumber = admissionNumber;
@@ -85,6 +111,7 @@ public class TeacherStudentFeeDto {
         this.totalPaid = totalPaid;
         this.pendingAmount = pendingAmount;
         this.eventName = eventName;
+        this.gender = gender;
     }
 
     public Long getStudentId() { return studentId; }
@@ -140,4 +167,7 @@ public class TeacherStudentFeeDto {
 
     public String getEventName() { return eventName; }
     public void setEventName(String eventName) { this.eventName = eventName; }
+
+    public String getGender() { return gender; }
+    public void setGender(String gender) { this.gender = gender; }
 }

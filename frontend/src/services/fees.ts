@@ -194,6 +194,39 @@ export interface TeacherStudentFeeRecord {
   totalPaid: number;
   pendingAmount: number;
   eventName?: string | null;
+  gender?: string | null;
+}
+
+export type TuitionSortOption =
+  | "FEE_ASC"
+  | "FEE_DESC"
+  | "NAME_ASC"
+  | "NAME_DESC"
+  | "ID_ASC"
+  | "ID_DESC";
+
+export type TuitionGenderSelection = "ALL" | "BOYS" | "GIRLS";
+
+export interface TeacherStudentFeePageParams {
+  query?: string;
+  classFilter?: string;
+  term?: number;
+  status?: string;
+  gender?: TuitionGenderSelection;
+  sortBy?: TuitionSortOption;
+  academicYear?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface TeacherStudentFeePageResponse {
+  records: TeacherStudentFeeRecord[];
+  totalRecords: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  assignedClass: string | null;
+  assignedClassDisplay: string;
 }
 
 export interface TeacherStudentSearchParams {
@@ -201,6 +234,24 @@ export interface TeacherStudentSearchParams {
   studentId?: string;
   admissionId?: string;
   idCardNumber?: string;
+  academicYear?: string;
+}
+
+export interface ClassStudentCount {
+  classKey: string;
+  className: string;
+  section: string | null;
+  displayLabel: string;
+  totalStudents: number;
+}
+
+export interface FeeClassCountsResponse {
+  assignedClass: string | null;
+  assignedClassDisplay: string;
+  academicYear: string | null;
+  totalStudents: number;
+  classCounts: ClassStudentCount[];
+  availableAcademicYears: string[];
 }
 
 export interface TeacherUpdateFeeRequest {
@@ -241,9 +292,25 @@ function buildTeacherSearchQuery(
     query.set("idCardNumber", params.idCardNumber.trim());
   }
 
+  if (params.academicYear?.trim() && params.academicYear.trim() !== "All") {
+    query.set("academicYear", params.academicYear.trim());
+  }
+
   const qs = query.toString();
   return qs ? `?${qs}` : "";
 }
+
+// Fetch dynamic database student counts by class (scoped to logged-in class teacher on backend).
+export const getTeacherFeeClassCounts = (academicYear?: string) => {
+  const query = new URLSearchParams();
+  if (academicYear?.trim() && academicYear.trim() !== "All") {
+    query.set("academicYear", academicYear.trim());
+  }
+  const qs = query.toString();
+  return apiRequest<FeeClassCountsResponse>(
+    `/teacher/class-counts${qs ? `?${qs}` : ""}`
+  );
+};
 
 // Search teacher fee records using Student ID, Admission ID,
 // ID Card Number, or a general search query.
@@ -253,6 +320,40 @@ export const getTeacherStudentFees = (
   apiRequest<TeacherStudentFeeRecord[]>(
     `/teacher/students${buildTeacherSearchQuery(params)}`
   );
+
+// Fetch paginated teacher fee records (5 students per page) with search, class/status/gender filters, and sorting.
+export const getTeacherStudentFeePage = (
+  params?: TeacherStudentFeePageParams
+) => {
+  const query = new URLSearchParams();
+  if (params?.query?.trim()) {
+    query.set("query", params.query.trim());
+  }
+  if (params?.classFilter?.trim() && params.classFilter !== "All Classes") {
+    query.set("classFilter", params.classFilter.trim());
+  }
+  if (params?.term !== undefined) {
+    query.set("term", String(params.term));
+  }
+  if (params?.status?.trim() && params.status !== "All Statuses") {
+    query.set("status", params.status.trim());
+  }
+  if (params?.gender) {
+    query.set("gender", params.gender);
+  }
+  if (params?.sortBy) {
+    query.set("sortBy", params.sortBy);
+  }
+  if (params?.academicYear?.trim() && params.academicYear.trim() !== "All") {
+    query.set("academicYear", params.academicYear.trim());
+  }
+  query.set("page", String(params?.page ?? 1));
+  query.set("size", String(params?.size ?? 5));
+
+  return apiRequest<TeacherStudentFeePageResponse>(
+    `/teacher/students/page?${query.toString()}`
+  );
+};
 
 // Update a student's fee details.
 export const updateTeacherStudentFee = (
@@ -326,6 +427,7 @@ export interface AdditionalFeePaymentRecord {
 export interface AdditionalFeeSummary {
   totalStudents: number;
   fullyPaidStudents: number;
+  pendingStudents?: number;
   notPaidStudents: number;
 }
 

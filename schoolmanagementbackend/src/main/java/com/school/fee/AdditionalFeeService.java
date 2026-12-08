@@ -2,6 +2,7 @@ package com.school.fee;
 
 import com.school.common.exception.ResourceNotFoundException;
 import com.school.fee.dto.*;
+import com.school.teacher.ClassAssignmentMatcher;
 import com.school.teacher.Teacher;
 import com.school.teacher.TeacherService;
 import org.springframework.http.HttpStatus;
@@ -19,8 +20,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Service
 public class AdditionalFeeService {
@@ -36,9 +35,6 @@ public class AdditionalFeeService {
 
     public static final int DEFAULT_PAGE_SIZE = 10;
 
-    private static final Pattern CLASS_PATTERN =
-            Pattern.compile("^(?:class\\s*)?(\\d+)(?:st|nd|rd|th)?(?:\\s*-?\\s*([a-z]))?$", Pattern.CASE_INSENSITIVE);
-
     private static final DateTimeFormatter REF_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     private static final String UNIFIED_STUDENTS_SQL = """
@@ -50,9 +46,16 @@ public class AdditionalFeeService {
                     TRIM(COALESCE(s.first_name, a.first_name, '') || ' ' || COALESCE(s.last_name, a.last_name, '')) AS student_name,
                     COALESCE(NULLIF(TRIM(s.class), ''), a.class, '') AS class_name
                 FROM students s
-                LEFT JOIN admissions a
-                    ON s.admission_id = a.id
-                    OR (s.admission_id IS NULL AND s.id_card_number IS NOT NULL AND LOWER(TRIM(s.id_card_number)) = LOWER(TRIM(a.id_card_number)))
+                LEFT JOIN LATERAL (
+                    SELECT a_inner.*
+                    FROM admissions a_inner
+                    WHERE a_inner.id = s.admission_id
+                       OR (s.admission_id IS NULL AND s.id_card_number IS NOT NULL
+                           AND LOWER(TRIM(a_inner.id_card_number)) = LOWER(TRIM(s.id_card_number)))
+                    ORDER BY CASE WHEN a_inner.id = s.admission_id THEN 0 ELSE 1 END, a_inner.id DESC
+                    LIMIT 1
+                ) a ON TRUE
+                WHERE LOWER(TRIM(COALESCE(a.status, ''))) NOT IN ('rejected', 'inactive', 'deleted', 'withdrawn', 'cancelled')
 
                 UNION ALL
 
@@ -63,11 +66,12 @@ public class AdditionalFeeService {
                     TRIM(COALESCE(a.first_name, '') || ' ' || COALESCE(a.last_name, '')) AS student_name,
                     COALESCE(a.class, '') AS class_name
                 FROM admissions a
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM students s
-                    WHERE s.admission_id = a.id
-                       OR (s.id_card_number IS NOT NULL AND LOWER(TRIM(s.id_card_number)) = LOWER(TRIM(a.id_card_number)))
-                )
+                WHERE LOWER(TRIM(COALESCE(a.status, ''))) NOT IN ('rejected', 'inactive', 'deleted', 'withdrawn', 'cancelled')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM students s
+                      WHERE s.admission_id = a.id
+                         OR (s.id_card_number IS NOT NULL AND LOWER(TRIM(s.id_card_number)) = LOWER(TRIM(a.id_card_number)))
+                  )
             )
             """;
 
@@ -285,16 +289,19 @@ public class AdditionalFeeService {
 
         int pageSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, DEFAULT_PAGE_SIZE);
 
-        List<AdditionalFee> allFees = additionalFeeRepository.findAllByOrderByUpdatedAtDescIdDesc();
-        Map<Long, StudentLookupRow> studentsById = loadAllStudentsById();
+        List<StudentLookupRow> eligibleAuthorizedStudents = loadAuthorizedEligibleStudents(scope);
+        Map<Long, StudentLookupRow> studentsById = new HashMap<>();
+        for (StudentLookupRow student : eligibleAuthorizedStudents) {
+            if (student.studentId() != null) {
+                studentsById.put(student.studentId(), student);
+            }
+        }
 
+        List<AdditionalFee> allFees = additionalFeeRepository.findAllByOrderByUpdatedAtDescIdDesc();
         List<AdditionalFeeDto> authorizedRecords = new ArrayList<>();
         for (AdditionalFee fee : allFees) {
             StudentLookupRow student = studentsById.get(fee.getStudentId());
             if (student == null) {
-                continue;
-            }
-            if (!scope.isAdmin() && !matchesAssignedClass(student.className(), scope.assignedClass())) {
                 continue;
             }
             authorizedRecords.add(toDto(fee, student));
@@ -305,13 +312,15 @@ public class AdditionalFeeService {
                 .filter(dto -> normalizedCategory == null || dto.feeCategory().equalsIgnoreCase(normalizedCategory))
                 .toList();
 
-        Set<Long> fullyPaidStudentIds = resolveFullyPaidStudentIds(searchAndCategoryFiltered);
-        long totalStudentsCount = countUniqueStudents(searchAndCategoryFiltered);
-        long fullyPaidStudentsCount = fullyPaidStudentIds.size();
+        long totalStudentsCount = countEligibleStudents(eligibleAuthorizedStudents, trimmedQuery);
+        Set<Long> eligibleStudentIds = studentsById.keySet();
+        Set<Long> fullyPaidStudentIds = resolveFullyPaidStudentIds(searchAndCategoryFiltered, eligibleStudentIds);
+        long fullyPaidStudentsCount = Math.min(totalStudentsCount, fullyPaidStudentIds.size());
+        long pendingStudentsCount = Math.max(0L, totalStudentsCount - fullyPaidStudentsCount);
         AdditionalFeeSummaryDto summary = new AdditionalFeeSummaryDto(
                 totalStudentsCount,
                 fullyPaidStudentsCount,
-                totalStudentsCount - fullyPaidStudentsCount
+                pendingStudentsCount
         );
 
         List<AdditionalFeeDto> fullyFiltered = filterBySummaryCardStatus(
@@ -521,18 +530,46 @@ public class AdditionalFeeService {
         return matches.get(0);
     }
 
-    private Map<Long, StudentLookupRow> loadAllStudentsById() {
+    private List<StudentLookupRow> loadAuthorizedEligibleStudents(AccessScope scope) {
         List<StudentLookupRow> rows = jdbcTemplate.query(
-                UNIFIED_STUDENTS_SQL + "SELECT * FROM unified_students WHERE student_id IS NOT NULL",
+                UNIFIED_STUDENTS_SQL + "SELECT * FROM unified_students",
                 this::mapStudentLookupRow
         );
-        Map<Long, StudentLookupRow> map = new HashMap<>();
+        Map<String, StudentLookupRow> uniqueByIdentity = new LinkedHashMap<>();
         for (StudentLookupRow row : rows) {
-            if (row.studentId() != null) {
-                map.put(row.studentId(), row);
+            if (!scope.isAdmin() && !matchesAssignedClass(row.className(), scope.assignedClass())) {
+                continue;
+            }
+            String key = buildStudentIdentityKey(row);
+            if (key != null) {
+                uniqueByIdentity.putIfAbsent(key, row);
             }
         }
-        return map;
+        return List.copyOf(uniqueByIdentity.values());
+    }
+
+    private String buildStudentIdentityKey(StudentLookupRow row) {
+        if (row.studentId() != null) {
+            return "S:" + row.studentId();
+        }
+        if (row.admissionId() != null) {
+            return "A:" + row.admissionId();
+        }
+        String card = trimToNull(row.idCardNumber());
+        return card != null ? "C:" + card.toLowerCase(Locale.ROOT) : null;
+    }
+
+    private long countEligibleStudents(List<StudentLookupRow> eligibleStudents, String query) {
+        Set<String> uniqueKeys = new LinkedHashSet<>();
+        for (StudentLookupRow student : eligibleStudents) {
+            if (matchesLookupSearchQuery(student, query)) {
+                String key = buildStudentIdentityKey(student);
+                if (key != null) {
+                    uniqueKeys.add(key);
+                }
+            }
+        }
+        return uniqueKeys.size();
     }
 
     private StudentLookupRow loadStudentById(Long studentId) {
@@ -609,25 +646,21 @@ public class AdditionalFeeService {
                 """, Long.class, admissionId);
     }
 
-    private long countUniqueStudents(List<AdditionalFeeDto> records) {
-        return records.stream()
-                .map(AdditionalFeeDto::studentId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .count();
-    }
-
-    private Set<Long> resolveFullyPaidStudentIds(List<AdditionalFeeDto> records) {
+    private Set<Long> resolveFullyPaidStudentIds(
+            List<AdditionalFeeDto> records,
+            Set<Long> eligibleStudentIds) {
         Map<Long, List<AdditionalFeeDto>> byStudent = new LinkedHashMap<>();
         for (AdditionalFeeDto dto : records) {
-            if (dto.studentId() != null) {
+            if (dto.studentId() != null && eligibleStudentIds.contains(dto.studentId())) {
                 byStudent.computeIfAbsent(dto.studentId(), k -> new ArrayList<>()).add(dto);
             }
         }
         Set<Long> fullyPaidStudentIds = new HashSet<>();
         for (Map.Entry<Long, List<AdditionalFeeDto>> entry : byStudent.entrySet()) {
-            boolean allFullyPaid = entry.getValue().stream()
-                    .allMatch(fee -> AdditionalFee.STATUS_FULLY_PAID.equals(fee.paymentStatus())
+            boolean allFullyPaid = !entry.getValue().isEmpty() && entry.getValue().stream()
+                    .allMatch(fee -> AdditionalFee.STATUS_FULLY_PAID.equalsIgnoreCase(fee.paymentStatus())
+                            && fee.paidAmount() != null
+                            && fee.paidAmount().compareTo(BigDecimal.ZERO) > 0
                             && fee.dueAmount() != null
                             && fee.dueAmount().compareTo(BigDecimal.ZERO) == 0);
             if (allFullyPaid) {
@@ -653,28 +686,43 @@ public class AdditionalFeeService {
                     .toList();
         }
         return records.stream()
-                .filter(dto -> AdditionalFee.STATUS_NOT_PAID.equalsIgnoreCase(dto.paymentStatus())
-                        && dto.dueAmount() != null
+                .filter(dto -> dto.dueAmount() != null
                         && dto.dueAmount().compareTo(BigDecimal.ZERO) > 0)
                 .toList();
+    }
+
+    private boolean matchesLookupSearchQuery(StudentLookupRow row, String query) {
+        if (query == null) {
+            return true;
+        }
+        return matchesSearchFields(row.studentId(), row.admissionId(), row.idCardNumber(), row.studentName(), query);
     }
 
     private boolean matchesSearchQuery(AdditionalFeeDto dto, String query) {
         if (query == null) {
             return true;
         }
+        return matchesSearchFields(dto.studentId(), dto.admissionId(), dto.idCardNumber(), dto.studentName(), query);
+    }
+
+    private boolean matchesSearchFields(
+            Long studentId,
+            Long admissionId,
+            String idCardNumber,
+            String studentName,
+            String query) {
         String lower = query.toLowerCase();
         Long numericQuery = parsePositiveLongOrNull(query);
 
         if (numericQuery != null) {
-            if (numericQuery.equals(dto.studentId()) || numericQuery.equals(dto.admissionId())) {
+            if (numericQuery.equals(studentId) || numericQuery.equals(admissionId)) {
                 return true;
             }
         }
-        if (dto.idCardNumber() != null && dto.idCardNumber().toLowerCase().contains(lower)) {
+        if (idCardNumber != null && idCardNumber.toLowerCase().contains(lower)) {
             return true;
         }
-        return dto.studentName() != null && dto.studentName().toLowerCase().contains(lower);
+        return studentName != null && studentName.toLowerCase().contains(lower);
     }
 
     private String validateCategory(String rawCategory) {
@@ -732,12 +780,12 @@ public class AdditionalFeeService {
         if (AdditionalFee.STATUS_FULLY_PAID.equalsIgnoreCase(trimmed)) {
             return AdditionalFee.STATUS_FULLY_PAID;
         }
-        if (AdditionalFee.STATUS_NOT_PAID.equalsIgnoreCase(trimmed)) {
+        if (AdditionalFee.STATUS_NOT_PAID.equalsIgnoreCase(trimmed) || "Pending".equalsIgnoreCase(trimmed)) {
             return AdditionalFee.STATUS_NOT_PAID;
         }
         throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Payment Status must be All, Fully Paid, or Not Paid."
+                "Payment Status must be All, Fully Paid, Pending, or Not Paid."
         );
     }
 
@@ -811,29 +859,7 @@ public class AdditionalFeeService {
     }
 
     static boolean matchesAssignedClass(String studentClass, String assignedClass) {
-        if (studentClass == null || studentClass.isBlank() || assignedClass == null || assignedClass.isBlank()) {
-            return false;
-        }
-        String normStudent = studentClass.trim().replaceAll("\\s+", " ");
-        String normAssigned = assignedClass.trim().replaceAll("\\s+", " ");
-
-        Matcher studentMatcher = CLASS_PATTERN.matcher(normStudent);
-        Matcher assignedMatcher = CLASS_PATTERN.matcher(normAssigned);
-        if (studentMatcher.matches() && assignedMatcher.matches()) {
-            String studentGrade = studentMatcher.group(1);
-            String assignedGrade = assignedMatcher.group(1);
-            if (!studentGrade.equals(assignedGrade)) {
-                return false;
-            }
-            String studentSection = studentMatcher.group(2);
-            String assignedSection = assignedMatcher.group(2);
-            if (studentSection != null && assignedSection != null) {
-                return studentSection.equalsIgnoreCase(assignedSection);
-            }
-            return true;
-        }
-
-        return normStudent.equalsIgnoreCase(normAssigned);
+        return ClassAssignmentMatcher.matchesAssignedClass(studentClass, assignedClass);
     }
 
     private boolean hasRole(Authentication authentication, String role) {

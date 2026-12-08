@@ -13,7 +13,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -248,5 +256,109 @@ class TeacherServiceTest {
         invalidStudent.setStudentId(3L);
         assertThrows(IllegalArgumentException.class,
                 () -> teacherService.assignClassRepresentative("TCH001", invalidStudent));
+    }
+
+    @Test
+    void filtersClassStudentsStrictlyByAssignedClassAndSectionAndBlocksUnassignedTeacher() throws Exception {
+        Teacher teacherA = new Teacher();
+        teacherA.setId(21L);
+        teacherA.setEmployeeCode("TCH_6A");
+        teacherA.setFullName("Teacher A");
+        teacherA.setClassTeacherFor("6th Class - A");
+        teacherA.setActive(true);
+
+        Teacher teacherB = new Teacher();
+        teacherB.setId(22L);
+        teacherB.setEmployeeCode("TCH_7B");
+        teacherB.setFullName("Teacher B");
+        teacherB.setClassTeacherFor("7th Class - B");
+        teacherB.setActive(true);
+
+        Teacher unassigned = new Teacher();
+        unassigned.setId(23L);
+        unassigned.setEmployeeCode("TCH_NONE");
+        unassigned.setFullName("Unassigned Teacher");
+        unassigned.setClassTeacherFor(null);
+        unassigned.setActive(true);
+
+        Student s6a1 = new Student();
+        s6a1.setId(101L);
+        s6a1.setFirstName("Aarav");
+        s6a1.setLastName("Rao");
+        s6a1.setIdCardNumber("6A-01");
+        s6a1.setStudentClass("6th A");
+
+        Student s6a2 = new Student();
+        s6a2.setId(102L);
+        s6a2.setFirstName("Bhavna");
+        s6a2.setLastName("Devi");
+        s6a2.setIdCardNumber("6A-02");
+        s6a2.setStudentClass("6th Class - A");
+
+        Student s6b = new Student();
+        s6b.setId(103L);
+        s6b.setFirstName("Charan");
+        s6b.setLastName("Tej");
+        s6b.setIdCardNumber("6B-01");
+        s6b.setStudentClass("6th Class - B");
+
+        Student s7b = new Student();
+        s7b.setId(104L);
+        s7b.setFirstName("Divya");
+        s7b.setLastName("Sri");
+        s7b.setIdCardNumber("7B-01");
+        s7b.setStudentClass("7th Class - B");
+
+        Student s7a = new Student();
+        s7a.setId(105L);
+        s7a.setFirstName("Eshan");
+        s7a.setLastName("Verma");
+        s7a.setIdCardNumber("7A-01");
+        s7a.setStudentClass("7th Section A");
+
+        when(teacherRepository.findByEmployeeCodeIgnoreCase("TCH_6A")).thenReturn(Optional.of(teacherA));
+        when(teacherRepository.findByEmployeeCodeIgnoreCase("TCH_7B")).thenReturn(Optional.of(teacherB));
+        when(teacherRepository.findByEmployeeCodeIgnoreCase("TCH_NONE")).thenReturn(Optional.of(unassigned));
+        when(studentRepository.findAll()).thenReturn(List.of(s6a1, s6a2, s6b, s7b, s7a));
+        when(studentRepository.findById(103L)).thenReturn(Optional.of(s6b));
+        when(studentRepository.findById(104L)).thenReturn(Optional.of(s7b));
+
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new TeacherController(teacherService)).build();
+        Authentication auth6A = new UsernamePasswordAuthenticationToken("TCH_6A", null, List.of());
+        Authentication auth7B = new UsernamePasswordAuthenticationToken("TCH_7B", null, List.of());
+        Authentication authNone = new UsernamePasswordAuthenticationToken("TCH_NONE", null, List.of());
+
+        // Teacher A sees only 6th Class - Section A students (never 6th B or 7th B/A)
+        mockMvc.perform(get("/api/teachers/me/students").principal(auth6A))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.classTeacherFor").value("6th Class - A"))
+                .andExpect(jsonPath("$.students.length()").value(2))
+                .andExpect(jsonPath("$.students[0].id").value(101))
+                .andExpect(jsonPath("$.students[1].id").value(102));
+
+        // Teacher B sees only 7th Class - Section B students
+        mockMvc.perform(get("/api/teachers/me/students").principal(auth7B))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.students.length()").value(1))
+                .andExpect(jsonPath("$.students[0].id").value(104));
+
+        // Teacher without assignment is blocked (403 Forbidden), never sees all students
+        mockMvc.perform(get("/api/teachers/me/students").principal(authNone))
+                .andExpect(status().isForbidden());
+
+        // Teacher A cannot update students in 6th B or 7th B
+        UpdateClassStudentRequest editReq = new UpdateClassStudentRequest();
+        editReq.setFirstName("Updated");
+        editReq.setLastName("Name");
+        editReq.setFatherName("F");
+        editReq.setMotherName("M");
+        editReq.setGender("Male");
+        editReq.setDateOfBirth("2012-01-01");
+        editReq.setPhoneNumber("9999999999");
+        editReq.setAddress("Addr");
+        assertThrows(IllegalArgumentException.class,
+                () -> teacherService.updateClassStudent("TCH_6A", 103L, editReq));
+        assertThrows(IllegalArgumentException.class,
+                () -> teacherService.updateClassStudent("TCH_6A", 104L, editReq));
     }
 }

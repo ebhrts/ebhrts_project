@@ -286,9 +286,10 @@ class AdditionalFeeServiceTest {
         );
 
         AdditionalFeePageResponse allSummaryCheck = additionalFeeService.getAdditionalFees(admin, null, null, null, 1, 10);
-        assertEquals(2, allSummaryCheck.summary().totalStudents());
+        assertEquals(3, allSummaryCheck.summary().totalStudents());
         assertEquals(1, allSummaryCheck.summary().fullyPaidStudents());
-        assertEquals(1, allSummaryCheck.summary().notPaidStudents());
+        assertEquals(2, allSummaryCheck.summary().pendingStudents());
+        assertEquals(2, allSummaryCheck.summary().notPaidStudents());
         assertEquals(3, allSummaryCheck.totalRecords());
 
         // Partial payment on Computer Fee keeps Student 6 in Not Paid Students
@@ -311,11 +312,12 @@ class AdditionalFeeServiceTest {
         assertEquals("Not Paid", notPaidCardView.records().get(0).paymentStatus());
         assertEquals(0, new BigDecimal("550.00").compareTo(notPaidCardView.records().get(0).dueAmount()));
 
-        // Filtering by Event Fee only: Student 6's Event Fee is Fully Paid, so both students are Fully Paid for Event Fee
+        // Filtering by Event Fee only: Student 6 & 7 paid Event Fee, Student 8 still has no payment -> Total 3, Fully Paid 2, Pending 1
         AdditionalFeePageResponse eventOnly = additionalFeeService.getAdditionalFees(admin, null, "Event Fee", null, 1, 10);
-        assertEquals(2, eventOnly.summary().totalStudents());
+        assertEquals(3, eventOnly.summary().totalStudents());
         assertEquals(2, eventOnly.summary().fullyPaidStudents());
-        assertEquals(0, eventOnly.summary().notPaidStudents());
+        assertEquals(1, eventOnly.summary().pendingStudents());
+        assertEquals(1, eventOnly.summary().notPaidStudents());
 
         // Add 10 more records for Student 7 so total records = 13 -> verify 10 per page pagination
         for (int i = 1; i <= 10; i++) {
@@ -375,9 +377,11 @@ class AdditionalFeeServiceTest {
         );
         assertEquals(HttpStatus.FORBIDDEN, historyForbidden.getStatusCode());
 
-        // Class 6 teacher dashboard ONLY sees Class 6 student & summary
+        // Class 6 teacher dashboard sees all eligible Class 6 students (6 & 7) in summary and Class 6 fee records
         AdditionalFeePageResponse scopedDashboard = additionalFeeService.getAdditionalFees(class6Teacher, null, null, null, 1, 10);
-        assertEquals(1, scopedDashboard.summary().totalStudents());
+        assertEquals(2, scopedDashboard.summary().totalStudents());
+        assertEquals(1, scopedDashboard.summary().fullyPaidStudents());
+        assertEquals(1, scopedDashboard.summary().pendingStudents());
         assertEquals(1, scopedDashboard.totalRecords());
         assertEquals(class6Fee.fee().id(), scopedDashboard.records().get(0).id());
 
@@ -394,7 +398,9 @@ class AdditionalFeeServiceTest {
         mockMvc.perform(get("/api/fees/teacher/additional")
                         .principal(class6Teacher))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.summary.totalStudents").value(1))
+                .andExpect(jsonPath("$.summary.totalStudents").value(2))
+                .andExpect(jsonPath("$.summary.fullyPaidStudents").value(1))
+                .andExpect(jsonPath("$.summary.pendingStudents").value(1))
                 .andExpect(jsonPath("$.records[0].studentId").value(6));
 
         mockMvc.perform(get("/api/fees/teacher/additional/student/search")
@@ -417,5 +423,81 @@ class AdditionalFeeServiceTest {
                 .andExpect(jsonPath("$.fee.eventName").value("Annual Day Celebration"))
                 .andExpect(jsonPath("$.fee.paymentStatus").value("Fully Paid"))
                 .andExpect(jsonPath("$.payment.amount").value(500.0));
+    }
+
+    @Test
+    void calculatesAdditionalFeeSummaryForTenEligibleStudentsAcrossZeroPartialFullAndDynamicDbChanges() {
+        Authentication admin = auth("admin", "ADMIN");
+        students.clear();
+        for (int i = 1; i <= 10; i++) {
+            long sid = 100L + i;
+            students.add(new StudentFixture(sid, 1000L + i, "STU" + sid, "Student " + i, "8th Class - A"));
+        }
+
+        // Case 1: Nobody has paid yet -> Total 10, Fully Paid 0, Pending 10
+        AdditionalFeePageResponse initial = additionalFeeService.getAdditionalFees(admin, null, null, null, 1, 10);
+        assertEquals(10, initial.summary().totalStudents());
+        assertEquals(0, initial.summary().fullyPaidStudents());
+        assertEquals(10, initial.summary().pendingStudents());
+
+        // Case 2: 1 student completely pays -> Total 10, Fully Paid 1, Pending 9
+        additionalFeeService.updateAdditionalFee(
+                admin,
+                new AdditionalFeeUpdateRequest("101", null, null, null, "Sports Fee", "Track Meet", new BigDecimal("500"), null)
+        );
+        AdditionalFeePageResponse onePaid = additionalFeeService.getAdditionalFees(admin, null, null, null, 1, 10);
+        assertEquals(10, onePaid.summary().totalStudents());
+        assertEquals(1, onePaid.summary().fullyPaidStudents());
+        assertEquals(9, onePaid.summary().pendingStudents());
+
+        // Case 3: 2 more students pay in full (3 total), 1 pays PARTIALLY, 1 has 1 full + 1 unpaid -> Fully Paid 3, Pending 7
+        additionalFeeService.updateAdditionalFee(
+                admin,
+                new AdditionalFeeUpdateRequest("102", null, null, null, "Sports Fee", "Track Meet", new BigDecimal("500"), null)
+        );
+        additionalFeeService.updateAdditionalFee(
+                admin,
+                new AdditionalFeeUpdateRequest("103", null, null, null, "Sports Fee", "Track Meet", new BigDecimal("500"), null)
+        );
+        additionalFeeService.createAdditionalFeeAssignment(
+                admin,
+                new CreateAdditionalFeeRequest("104", null, null, null, "Computer Fee", "Coding Workshop", new BigDecimal("1000"), LocalDate.now().plusDays(10))
+        );
+        additionalFeeService.updateAdditionalFee(
+                admin,
+                new AdditionalFeeUpdateRequest("104", null, null, null, "Computer Fee", "Coding Workshop", new BigDecimal("400"), null)
+        );
+        additionalFeeService.updateAdditionalFee(
+                admin,
+                new AdditionalFeeUpdateRequest("105", null, null, null, "Event Fee", "Annual Day", new BigDecimal("300"), null)
+        );
+        additionalFeeService.createAdditionalFeeAssignment(
+                admin,
+                new CreateAdditionalFeeRequest("105", null, null, null, "Laboratory Fee", "Science Fair", new BigDecimal("600"), LocalDate.now().plusDays(10))
+        );
+
+        AdditionalFeePageResponse threePaid = additionalFeeService.getAdditionalFees(admin, null, null, null, 1, 10);
+        assertEquals(10, threePaid.summary().totalStudents());
+        assertEquals(3, threePaid.summary().fullyPaidStudents());
+        assertEquals(7, threePaid.summary().pendingStudents());
+
+        // Pending filter must return partial/unpaid balances without excluding partial payments
+        AdditionalFeePageResponse pendingFilter = additionalFeeService.getAdditionalFees(admin, null, null, "Pending", 1, 10);
+        assertEquals(2, pendingFilter.totalRecords());
+
+        // Dynamic DB update: duplicate join row for student 101 does NOT inflate count; adding student 111 increases total -> 11, pending -> 8
+        students.add(new StudentFixture(101L, 1001L, "STU101", "Student 1", "8th Class - A"));
+        students.add(new StudentFixture(111L, 1011L, "STU111", "Student 11", "8th Class - A"));
+        AdditionalFeePageResponse afterAdd = additionalFeeService.getAdditionalFees(admin, null, null, null, 1, 10);
+        assertEquals(11, afterAdd.summary().totalStudents());
+        assertEquals(3, afterAdd.summary().fullyPaidStudents());
+        assertEquals(8, afterAdd.summary().pendingStudents());
+
+        // Deleting an unpaid student (110) decreases Total Students & Pending Students
+        students.removeIf(s -> Long.valueOf(110L).equals(s.studentId()));
+        AdditionalFeePageResponse afterDelete = additionalFeeService.getAdditionalFees(admin, null, null, null, 1, 10);
+        assertEquals(10, afterDelete.summary().totalStudents());
+        assertEquals(3, afterDelete.summary().fullyPaidStudents());
+        assertEquals(7, afterDelete.summary().pendingStudents());
     }
 }
