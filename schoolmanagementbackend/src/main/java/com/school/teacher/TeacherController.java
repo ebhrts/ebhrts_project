@@ -1,10 +1,7 @@
 package com.school.teacher;
 
-import com.school.teacher.dto.TeacherResponseDto;
-import com.school.teacher.dto.TeacherSummaryDto;
 import java.util.List;
 import java.util.Map;
-import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -16,7 +13,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -36,17 +32,13 @@ public class TeacherController {
     }
 
     @GetMapping({"/admin/teachers", "/teachers"})
-    public ResponseEntity<Page<TeacherSummaryDto>> getAllTeachers(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String search,
-            @RequestParam(required = false) Boolean classTeacherOnly) {
-        return ResponseEntity.ok(teacherService.getTeachersPage(page, size, search, classTeacherOnly));
+    public ResponseEntity<List<Teacher>> getAllTeachers() {
+        return ResponseEntity.ok(teacherService.getAllTeachers());
     }
 
     @GetMapping("/admin/teachers/{id}")
-    public ResponseEntity<TeacherResponseDto> getTeacherById(@PathVariable Long id) {
-        return ResponseEntity.ok(teacherService.getTeacherResponseById(id));
+    public ResponseEntity<Teacher> getTeacherById(@PathVariable Long id) {
+        return ResponseEntity.ok(teacherService.getTeacherById(id));
     }
 
     @PutMapping("/admin/teachers/{id}")
