@@ -2,12 +2,16 @@ package com.school.admission;
 
 import com.school.admission.dto.AdmissionRequestDto;
 import com.school.admission.dto.AdmissionResponseDto;
+import com.school.admission.dto.AdmissionSummaryDto;
 import com.school.auth.User;
 import com.school.auth.UserRepository;
 import com.school.common.exception.ResourceNotFoundException;
 import com.school.student.Student;
 import com.school.student.StudentRepository;
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -66,11 +70,38 @@ public class AdmissionService {
     }
 
     @Transactional(readOnly = true)
-    public List<AdmissionResponseDto> getAllAdmissions() {
-        return admissionRepository.findAll()
-                .stream()
-                .map(this::toResponseDto)
-                .toList();
+    public Page<AdmissionSummaryDto> getAdmissionsPage(
+            int page,
+            int size,
+            String search,
+            String studentClass,
+            String gender,
+            String status,
+            String sortBy,
+            String sortDir) {
+        String safeSortBy = ("firstName".equals(sortBy) || "idCardNumber".equals(sortBy)) ? sortBy : "id";
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortDir) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.max(size, 1), Sort.by(direction, safeSortBy));
+        return admissionRepository.findFiltered(search, studentClass, gender, status, pageable)
+                .map(this::toSummaryDto);
+    }
+
+    @Transactional(readOnly = true)
+    public long getPendingCount() {
+        return admissionRepository.countByStatusIgnoreCase(STATUS_PENDING);
+    }
+
+    private AdmissionSummaryDto toSummaryDto(Admission admission) {
+        AdmissionSummaryDto dto = new AdmissionSummaryDto();
+        dto.setId(admission.getId());
+        dto.setIdCardNumber(admission.getIdCardNumber());
+        dto.setFirstName(admission.getFirstName());
+        dto.setLastName(admission.getLastName());
+        dto.setStudentClass(admission.getStudentClass());
+        dto.setGender(admission.getGender());
+        dto.setPhoneNumber(admission.getPhoneNumber());
+        dto.setStatus(admission.getStatus());
+        return dto;
     }
 
     @Transactional(readOnly = true)

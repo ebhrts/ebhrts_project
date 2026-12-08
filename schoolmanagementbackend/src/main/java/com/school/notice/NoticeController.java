@@ -1,6 +1,8 @@
 package com.school.notice;
 
+import com.school.notice.dto.NoticeSummaryDto;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -20,12 +22,15 @@ public class NoticeController {
     }
 
     @GetMapping
-    public ResponseEntity<List<Notice>> getAllNotices(Authentication authentication) {
+    public ResponseEntity<Page<NoticeSummaryDto>> getAllNotices(
+            Authentication authentication,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
         String role = authentication == null ? null : authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .findFirst()
                 .orElse(null);
-        return ResponseEntity.ok(noticeService.getNoticesForRole(role));
+        return ResponseEntity.ok(noticeService.getNoticesPageForRole(role, page, size));
     }
 
     @PostMapping

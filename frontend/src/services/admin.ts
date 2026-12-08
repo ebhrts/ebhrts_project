@@ -90,12 +90,57 @@ export async function createTeacher(payload: Record<string, unknown>) {
   return data;
 }
 
-export async function getAdmissions() {
-  const response = await fetch(ADMISSIONS_URL, {
+export interface PageResponse<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  number: number;
+  size: number;
+}
+
+export interface AdmissionPageParams {
+  page?: number;
+  size?: number;
+  search?: string;
+  studentClass?: string;
+  gender?: string;
+  status?: string;
+  sortBy?: string;
+  sortDir?: 'asc' | 'desc';
+}
+
+export async function getAdmissionsPage(params: AdmissionPageParams = {}): Promise<PageResponse<any>> {
+  const query = new URLSearchParams();
+  query.set('page', String(params.page ?? 0));
+  query.set('size', String(params.size ?? 10));
+  if (params.search) query.set('search', params.search);
+  if (params.studentClass) query.set('studentClass', params.studentClass);
+  if (params.gender) query.set('gender', params.gender);
+  if (params.status) query.set('status', params.status);
+  if (params.sortBy) query.set('sortBy', params.sortBy);
+  if (params.sortDir) query.set('sortDir', params.sortDir);
+
+  const response = await fetch(`${ADMISSIONS_URL}?${query.toString()}`, {
     headers: getAuthHeaders(),
   });
-  if (!response.ok) return [];
+  if (!response.ok) {
+    return { content: [], totalElements: 0, totalPages: 0, number: 0, size: params.size ?? 10 };
+  }
   return response.json();
+}
+
+export async function getPendingAdmissionsCount(): Promise<number> {
+  const response = await fetch(`${ADMISSIONS_URL}/pending-count`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) return 0;
+  const data = await response.json().catch(() => null);
+  return typeof data?.count === 'number' ? data.count : 0;
+}
+
+export async function getAdmissions() {
+  const data = await getAdmissionsPage({ page: 0, size: 100 });
+  return data.content;
 }
 
 export async function getAdmissionById(id: string | number) {

@@ -11,7 +11,7 @@ import {
   School,
   LogOut,
 } from "lucide-react";
-import { getAdmissions } from "../../services/admin";
+import { getPendingAdmissionsCount } from "../../services/admin";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -63,16 +63,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
-    getAdmissions()
-      .then((data) => {
-        if (Array.isArray(data)) {
-          const count = data.filter(
-            (item: { status?: string }) =>
-              !item.status || item.status.toLowerCase() === "pending"
-          ).length;
-          setPendingCount(count);
-        }
-      })
+    getPendingAdmissionsCount()
+      .then((count) => setPendingCount(count))
       .catch(() => { });
   }, [location.pathname]);
 

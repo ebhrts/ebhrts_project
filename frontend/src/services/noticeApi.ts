@@ -13,9 +13,9 @@ async function buildApiError(response: Response, fallbackPrefix: string): Promis
   return new Error(`${fallbackPrefix}: ${detail}`);
 }
 
-// 1. Fetch all notices from Spring Boot
-export const getNotices = async (): Promise<Notice[]> => {
-  const response = await fetch(API_BASE_URL, {
+// 1. Fetch paginated notices from Spring Boot
+export const getNoticesPage = async (page = 0, size = 10) => {
+  const response = await fetch(`${API_BASE_URL}?page=${page}&size=${size}`, {
     headers: {
       ...getAuthHeaders(),
     },
@@ -24,6 +24,11 @@ export const getNotices = async (): Promise<Notice[]> => {
     throw await buildApiError(response, 'Failed to fetch notices');
   }
   return response.json();
+};
+
+export const getNotices = async (): Promise<Notice[]> => {
+  const data = await getNoticesPage(0, 100);
+  return Array.isArray(data?.content) ? data.content : [];
 };
 
 // 2. Post a new notice to Spring Boot

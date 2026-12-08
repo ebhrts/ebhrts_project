@@ -2,8 +2,10 @@ package com.school.admission;
 
 import com.school.admission.dto.AdmissionRequestDto;
 import com.school.admission.dto.AdmissionResponseDto;
+import com.school.admission.dto.AdmissionSummaryDto;
 import jakarta.validation.Valid;
-import java.util.List;
+import java.util.Map;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -34,8 +37,22 @@ public class AdmissionController {
     }
 
     @GetMapping
-    public ResponseEntity<List<AdmissionResponseDto>> getAllAdmissions() {
-        return ResponseEntity.ok(admissionService.getAllAdmissions());
+    public ResponseEntity<Page<AdmissionSummaryDto>> getAllAdmissions(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String studentClass,
+            @RequestParam(required = false) String gender,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "desc") String sortDir) {
+        return ResponseEntity.ok(
+                admissionService.getAdmissionsPage(page, size, search, studentClass, gender, status, sortBy, sortDir));
+    }
+
+    @GetMapping("/pending-count")
+    public ResponseEntity<Map<String, Long>> getPendingCount() {
+        return ResponseEntity.ok(Map.of("count", admissionService.getPendingCount()));
     }
 
     @GetMapping("/{id}")

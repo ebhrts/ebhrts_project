@@ -1,8 +1,12 @@
 package com.school.notice;
 
 import com.school.common.exception.ResourceNotFoundException;
+import com.school.notice.dto.NoticeSummaryDto;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +32,37 @@ public class NoticeService {
         return noticeRepository.findAllByOrderByIdDesc();
     }
 
+    public Page<NoticeSummaryDto> getNoticesPageForRole(String role, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.max(size, 1));
+        Page<Notice> noticePage;
+        if (role == null) {
+            noticePage = noticeRepository.findByTargetAudienceInOrderByIdDesc(List.of("BOTH"), pageable);
+        } else {
+            String normalized = role.replace("ROLE_", "").trim().toUpperCase();
+            if ("ADMIN".equals(normalized)) {
+                noticePage = noticeRepository.findAllByOrderByIdDesc(pageable);
+            } else if ("TEACHER".equals(normalized)) {
+                noticePage = noticeRepository.findByTargetAudienceInOrderByIdDesc(List.of("TEACHER", "BOTH"), pageable);
+            } else if ("STUDENT".equals(normalized)) {
+                noticePage = noticeRepository.findByTargetAudienceInOrderByIdDesc(List.of("STUDENT", "BOTH"), pageable);
+            } else {
+                noticePage = noticeRepository.findByTargetAudienceInOrderByIdDesc(List.of("BOTH"), pageable);
+            }
+        }
+        return noticePage.map(this::toSummaryDto);
+    }
+
+    private NoticeSummaryDto toSummaryDto(Notice notice) {
+        NoticeSummaryDto dto = new NoticeSummaryDto();
+        dto.setId(notice.getId());
+        dto.setTitle(notice.getTitle());
+        dto.setContent(notice.getContent());
+        dto.setCategory(notice.getCategory());
+        dto.setTargetAudience(notice.getTargetAudience());
+        dto.setPublishedDate(notice.getPublishedDate());
+        dto.setExpiryDate(notice.getExpiryDate());
+        return dto;
+    }
     public List<Notice> getNoticesForRole(String role) {
         if (role == null) {
             return noticeRepository.findByTargetAudienceInOrderByIdDesc(List.of("BOTH"));

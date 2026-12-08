@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, GraduationCap, UserPlus, Eye, Pencil, Trash2, X } from "lucide-react";
+import { Search, GraduationCap, UserPlus, Eye, Pencil, Trash2, X, ArrowUpDown, ArrowUpAZ, ArrowDownZA, ArrowUp01, ArrowDown10 } from "lucide-react";
 import type { Student } from "../../types/student";
-import { getAdmissions, updateAdmission, deleteAdmission, approveAdmission } from "../../services/admin";
+import { getAdmissionsPage, updateAdmission, deleteAdmission, approveAdmission } from "../../services/admin";
 import "./admins.css";
 
 export const StudentDirectory: React.FC = () => {
@@ -14,7 +14,31 @@ export const StudentDirectory: React.FC = () => {
   const [selectedGender, setSelectedGender] = useState("All");
   const [selectedStatus, setSelectedStatus] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [sortBy, setSortBy] = useState<string>("id");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const PAGE_SIZE = 10;
+
+  const handleSort = (field: string) => {
+    if (sortBy === field) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(field);
+      setSortDir("asc");
+    }
+    setCurrentPage(1);
+  };
+
+  const renderSortIcon = (field: string) => {
+    if (sortBy !== field) {
+      return <ArrowUpDown size={14} style={{ opacity: 0.55 }} />;
+    }
+    if (field === "idCardNumber") {
+      return sortDir === "asc" ? <ArrowUp01 size={14} /> : <ArrowDown10 size={14} />;
+    }
+    return sortDir === "asc" ? <ArrowUpAZ size={14} /> : <ArrowDownZA size={14} />;
+  };
   const [approvingId, setApprovingId] = useState<string | number | null>(null);
   const [viewStudent, setViewStudent] = useState<Student | null>(null);
   const [editStudent, setEditStudent] = useState<Student | null>(null);
@@ -34,9 +58,21 @@ export const StudentDirectory: React.FC = () => {
   });
 
   useEffect(() => {
-    getAdmissions()
+    setLoading(true);
+    getAdmissionsPage({
+      page: currentPage - 1,
+      size: PAGE_SIZE,
+      search: search.trim() || undefined,
+      studentClass: selectedClass !== "All" ? selectedClass : undefined,
+      gender: selectedGender !== "All" ? selectedGender : undefined,
+      status: selectedStatus !== "All" ? selectedStatus : undefined,
+      sortBy,
+      sortDir,
+    })
       .then((data) => {
-        if (Array.isArray(data)) setStudents(data);
+        setStudents(Array.isArray(data.content) ? data.content : []);
+        setTotalElements(data.totalElements ?? 0);
+        setTotalPages(Math.max(1, data.totalPages ?? 1));
       })
       .catch(() => {
         // Backend endpoint may not be implemented yet
@@ -44,7 +80,7 @@ export const StudentDirectory: React.FC = () => {
       .finally(() => {
         setLoading(false);
       });
-  }, []);
+  }, [currentPage, search, selectedClass, selectedGender, selectedStatus, sortBy, sortDir]);
 
   const classOptions = useMemo(() => {
     const classes = new Set<string>();
@@ -80,8 +116,6 @@ export const StudentDirectory: React.FC = () => {
     });
   }, [students, search, selectedClass, selectedGender, selectedStatus]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
-
   useEffect(() => {
     setCurrentPage(1);
   }, [search, selectedClass, selectedGender, selectedStatus]);
@@ -92,10 +126,7 @@ export const StudentDirectory: React.FC = () => {
     }
   }, [currentPage, totalPages]);
 
-  const paginatedStudents = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE;
-    return filteredStudents.slice(start, start + PAGE_SIZE);
-  }, [filteredStudents, currentPage]);
+  const paginatedStudents = students;
 
   return (
     <div className="page-container">
@@ -222,8 +253,16 @@ export const StudentDirectory: React.FC = () => {
           <table className="data-table">
             <thead>
               <tr>
-                <th>ID Card No.</th>
-                <th>Student Name</th>
+                <th onClick={() => handleSort("idCardNumber")} style={{ cursor: "pointer", userSelect: "none" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                    ID Card No. {renderSortIcon("idCardNumber")}
+                  </span>
+                </th>
+                <th onClick={() => handleSort("firstName")} style={{ cursor: "pointer", userSelect: "none" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                    Student Name {renderSortIcon("firstName")}
+                  </span>
+                </th>
                 <th>Class</th>
                 <th>Gender</th>
                 <th>Phone</th>
@@ -431,12 +470,12 @@ export const StudentDirectory: React.FC = () => {
         }}
       >
         <span>
-          {filteredStudents.length === 0
+          {totalElements === 0
             ? "Showing 0 students"
             : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(
                 currentPage * PAGE_SIZE,
-                filteredStudents.length
-              )} of ${filteredStudents.length} students`}
+                totalElements
+              )} of ${totalElements} students`}
         </span>
 
         {totalPages > 1 && (

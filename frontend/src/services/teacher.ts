@@ -26,13 +26,39 @@ function normalizeTeacher(data: Partial<Teacher>): Teacher {
   };
 }
 
-export async function getTeachers(): Promise<Teacher[]> {
-  const response = await fetch(TEACHERS_URL, {
+export interface TeacherPageParams {
+  page?: number;
+  size?: number;
+  search?: string;
+  classTeacherOnly?: boolean;
+}
+
+export async function getTeachersPage(params: TeacherPageParams = {}) {
+  const query = new URLSearchParams();
+  query.set('page', String(params.page ?? 0));
+  query.set('size', String(params.size ?? 10));
+  if (params.search) query.set('search', params.search);
+  if (params.classTeacherOnly) query.set('classTeacherOnly', 'true');
+
+  const response = await fetch(`${TEACHERS_URL}?${query.toString()}`, {
     headers: getAuthHeaders(),
   });
-  if (!response.ok) return [];
+  if (!response.ok) {
+    return { content: [] as Teacher[], totalElements: 0, totalPages: 0, number: 0, size: params.size ?? 10 };
+  }
   const data = await response.json();
-  return Array.isArray(data) ? data.map(normalizeTeacher) : [];
+  return {
+    content: Array.isArray(data?.content) ? data.content.map(normalizeTeacher) : [],
+    totalElements: data?.totalElements ?? 0,
+    totalPages: data?.totalPages ?? 0,
+    number: data?.number ?? 0,
+    size: data?.size ?? (params.size ?? 10),
+  };
+}
+
+export async function getTeachers(): Promise<Teacher[]> {
+  const data = await getTeachersPage({ page: 0, size: 100 });
+  return data.content;
 }
 
 export async function getTeacherById(id: string | number): Promise<Teacher | null> {

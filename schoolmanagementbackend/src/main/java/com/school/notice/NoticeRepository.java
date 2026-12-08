@@ -1,5 +1,7 @@
 package com.school.notice;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -10,9 +12,11 @@ import java.util.Optional;
 public interface NoticeRepository extends JpaRepository<Notice, Long> {
     // Returns newest notices at the top
     List<Notice> findAllByOrderByIdDesc();
+    Page<Notice> findAllByOrderByIdDesc(Pageable pageable);
 
     // Returns newest notices matching target audiences
     List<Notice> findByTargetAudienceInOrderByIdDesc(List<String> audiences);
+    Page<Notice> findByTargetAudienceInOrderByIdDesc(List<String> audiences, Pageable pageable);
 
     // Deletes expired non-permanent notices with explicit expiry_date
     void deleteByCategoryNotInAndExpiryDateIsNotNullAndExpiryDateLessThan(

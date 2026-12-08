@@ -19,6 +19,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import com.school.teacher.dto.TeacherResponseDto;
+import com.school.teacher.dto.TeacherSummaryDto;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -101,6 +109,43 @@ public class TeacherService {
         }
 
         return teacherRepository.save(teacher);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TeacherSummaryDto> getTeachersPage(int page, int size, String search, Boolean classTeacherOnly) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.max(size, 1), Sort.by(Sort.Direction.ASC, "id"));
+        return teacherRepository.findFiltered(search, classTeacherOnly, pageable)
+                .map(this::toSummaryDto);
+    }
+
+    @Transactional(readOnly = true)
+    public TeacherResponseDto getTeacherResponseById(Long id) {
+        return toResponseDto(getTeacherById(id));
+    }
+
+    private TeacherSummaryDto toSummaryDto(Teacher teacher) {
+        TeacherSummaryDto dto = new TeacherSummaryDto();
+        dto.setId(teacher.getId());
+        dto.setEmployeeCode(teacher.getEmployeeCode());
+        dto.setFullName(teacher.getFullName());
+        dto.setSubjects(teacher.getSubjects());
+        dto.setClassTeacherFor(teacher.getClassTeacherFor());
+        dto.setPhone(teacher.getPhone());
+        return dto;
+    }
+
+    private TeacherResponseDto toResponseDto(Teacher teacher) {
+        TeacherResponseDto dto = new TeacherResponseDto();
+        dto.setId(teacher.getId());
+        dto.setEmployeeCode(teacher.getEmployeeCode());
+        dto.setFullName(teacher.getFullName());
+        dto.setEmail(teacher.getEmail());
+        dto.setPhone(teacher.getPhone());
+        dto.setQualification(teacher.getQualification());
+        dto.setSubjects(teacher.getSubjects());
+        dto.setClassTeacherFor(teacher.getClassTeacherFor());
+        dto.setActive(teacher.getActive());
+        return dto;
     }
 
     @Transactional(readOnly = true)

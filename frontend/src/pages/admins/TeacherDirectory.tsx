@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 import type { Teacher } from "../../types/Teacher";
-import { getTeachers, deleteTeacher } from "../../services/teacher";
+import { getTeachersPage, deleteTeacher } from "../../services/teacher";
 import { getAllClassTimetables } from "../../services/timetableApi";
 import "./admins.css";
 
@@ -46,17 +46,24 @@ function TeacherDirectory({
   const [selectedSubject, setSelectedSubject] = useState("All");
   const [selectedClassTeacher, setSelectedClassTeacher] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const PAGE_SIZE = 10;
   const [fetchedTeachers, setFetchedTeachers] = useState<Teacher[] | null>(null);
   const [classTeachersMap, setClassTeachersMap] = useState<Record<string, Set<string>>>({});
   const teacherList = fetchedTeachers ?? teachers;
 
   useEffect(() => {
-    getTeachers()
+    getTeachersPage({
+      page: currentPage - 1,
+      size: PAGE_SIZE,
+      search: search.trim() || undefined,
+      classTeacherOnly: selectedClassTeacher === "Class Teachers" ? true : undefined,
+    })
       .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setFetchedTeachers(data);
-        }
+        setFetchedTeachers(Array.isArray(data.content) ? data.content : []);
+        setTotalElements(data.totalElements ?? 0);
+        setTotalPages(Math.max(1, data.totalPages ?? 1));
       })
       .catch(() => {});
 
@@ -112,22 +119,7 @@ function TeacherDirectory({
     });
   }, [teacherList, search, selectedSubject, selectedClassTeacher, classTeachersMap]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredTeachers.length / PAGE_SIZE));
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, selectedSubject, selectedClassTeacher]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
-
-  const paginatedTeachers = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE;
-    return filteredTeachers.slice(start, start + PAGE_SIZE);
-  }, [filteredTeachers, currentPage]);
+  const paginatedTeachers = filteredTeachers;
 
   const handleDelete = async (teacher: Teacher) => {
     const confirmed = window.confirm(
@@ -363,12 +355,12 @@ function TeacherDirectory({
         }}
       >
         <span>
-          {filteredTeachers.length === 0
+          {totalElements === 0
             ? "Showing 0 teachers"
             : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(
                 currentPage * PAGE_SIZE,
-                filteredTeachers.length
-              )} of ${filteredTeachers.length} teachers`}
+                totalElements
+              )} of ${totalElements} teachers`}
         </span>
 
         {totalPages > 1 && (
