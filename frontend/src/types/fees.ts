@@ -12,6 +12,7 @@ export interface Student {
     pendingAmount?: number;
     name: string;
     className: string;
+    gender?: string | null;
     eventName?: string;
     totalFee: number;
     termPayments: number[];

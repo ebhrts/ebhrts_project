@@ -19,8 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,9 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TeacherService {
-
-    private static final Pattern CLASS_PATTERN =
-            Pattern.compile("^(?:class\\s*)?(\\d+)(?:st|nd|rd|th)?(?:\\s*-?\\s*([a-z]))?$", Pattern.CASE_INSENSITIVE);
 
     private final TeacherRepository teacherRepository;
     private final UserRepository userRepository;
@@ -519,33 +514,11 @@ public class TeacherService {
 
     /**
      * Matches student class strings against the teacher's assigned class.
-     * Supports both "9th" (AdmissionForm format) and "9th A" (Teacher section format)
-     * without cross-matching explicit different sections like "9th B".
+     * Supports formats such as "6th", "6th A", "6th Class - A", and "6th Section B"
+     * without cross-matching explicit differing sections.
      */
     private boolean matchesAssignedClass(String studentClass, String assignedClass) {
-        if (studentClass == null || studentClass.isBlank() || assignedClass == null || assignedClass.isBlank()) {
-            return false;
-        }
-        String normStudent = studentClass.trim().replaceAll("\\s+", " ");
-        String normAssigned = assignedClass.trim().replaceAll("\\s+", " ");
-
-        Matcher studentMatcher = CLASS_PATTERN.matcher(normStudent);
-        Matcher assignedMatcher = CLASS_PATTERN.matcher(normAssigned);
-        if (studentMatcher.matches() && assignedMatcher.matches()) {
-            String studentGrade = studentMatcher.group(1);
-            String assignedGrade = assignedMatcher.group(1);
-            if (!studentGrade.equals(assignedGrade)) {
-                return false;
-            }
-            String studentSection = studentMatcher.group(2);
-            String assignedSection = assignedMatcher.group(2);
-            if (studentSection != null && assignedSection != null) {
-                return studentSection.equalsIgnoreCase(assignedSection);
-            }
-            return true;
-        }
-
-        return normStudent.equalsIgnoreCase(normAssigned);
+        return ClassAssignmentMatcher.matchesAssignedClass(studentClass, assignedClass);
     }
 
     @Transactional

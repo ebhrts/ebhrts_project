@@ -1,11 +1,15 @@
 package com.school.fee;
 
+import com.school.fee.dto.FeeClassCountsResponseDto;
 import com.school.fee.dto.StudentFeeDto;
 import com.school.fee.dto.StudentLastPaymentDateDto;
 import com.school.fee.dto.TeacherStudentFeeDto;
+import com.school.fee.dto.TeacherStudentFeePageResponseDto;
 import com.school.fee.dto.TeacherUpdateFeeRequest;
 import com.school.student.Student;
 import com.school.student.StudentRepository;
+import com.school.teacher.Teacher;
+import com.school.teacher.TeacherService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,14 +40,19 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -60,7 +69,11 @@ class FeeServiceTest {
     @Mock
     private FeePaymentRepository paymentRepository;
 
+    @Mock
+    private TeacherService teacherService;
+
     private FeeService feeService;
+    private Authentication defaultTeacherAuth;
     private List<Fee> storedFees;
     private AtomicLong feeIdSeq;
 
@@ -68,6 +81,17 @@ class FeeServiceTest {
     void setUp() {
         storedFees = new ArrayList<>();
         feeIdSeq = new AtomicLong(1L);
+        defaultTeacherAuth = new UsernamePasswordAuthenticationToken(
+                "TCH001", null, List.of(new SimpleGrantedAuthority("ROLE_TEACHER"))
+        );
+
+        Teacher defaultTeacher = new Teacher();
+        defaultTeacher.setId(1L);
+        defaultTeacher.setEmployeeCode("TCH001");
+        defaultTeacher.setFullName("LKG Class Teacher");
+        defaultTeacher.setClassTeacherFor("LKG");
+        defaultTeacher.setActive(true);
+        lenient().when(teacherService.getTeacherByEmployeeCode("TCH001")).thenReturn(defaultTeacher);
 
         JdbcTemplate jdbcTemplateStub = new JdbcTemplate() {
             @Override
@@ -103,7 +127,7 @@ class FeeServiceTest {
             }
         };
 
-        feeService = new FeeService(feeRepository, paymentRepository, jdbcTemplateStub);
+        feeService = new FeeService(feeRepository, paymentRepository, jdbcTemplateStub, null, null, null, teacherService);
 
         lenient().when(feeRepository.findByStudentId(any(Long.class)))
                 .thenAnswer(inv -> {
@@ -135,7 +159,7 @@ class FeeServiceTest {
                 false
         );
 
-        TeacherStudentFeeDto created = feeService.updateTeacherStudentFee(initial);
+        TeacherStudentFeeDto created = feeService.updateTeacherStudentFee(initial, defaultTeacherAuth);
         assertEquals(0, new BigDecimal("20000.00").compareTo(created.getTuitionFee()));
         assertEquals(0, new BigDecimal("5000.00").compareTo(created.getTransportFee()));
         assertEquals(0, new BigDecimal("25000.00").compareTo(created.getTotalFee()));
@@ -154,7 +178,7 @@ class FeeServiceTest {
                 true
         );
 
-        TeacherStudentFeeDto updated = feeService.updateTeacherStudentFee(followUp);
+        TeacherStudentFeeDto updated = feeService.updateTeacherStudentFee(followUp, defaultTeacherAuth);
         assertEquals(0, new BigDecimal("20000.00").compareTo(updated.getTuitionFee()));
         assertEquals(0, new BigDecimal("5000.00").compareTo(updated.getTransportFee()));
         assertEquals(0, new BigDecimal("25000.00").compareTo(updated.getTotalFee()));
@@ -205,7 +229,7 @@ class FeeServiceTest {
                 true
         );
 
-        TeacherStudentFeeDto withTransport = feeService.updateTeacherStudentFee(addTransportOnly);
+        TeacherStudentFeeDto withTransport = feeService.updateTeacherStudentFee(addTransportOnly, defaultTeacherAuth);
         assertEquals(0, new BigDecimal("20000.00").compareTo(withTransport.getTuitionFee()));
         assertEquals(0, new BigDecimal("5000.00").compareTo(withTransport.getTransportFee()));
         assertEquals(0, new BigDecimal("25000.00").compareTo(withTransport.getTotalFee()));
@@ -221,7 +245,7 @@ class FeeServiceTest {
                 false
         );
 
-        TeacherStudentFeeDto zeroTransport = feeService.updateTeacherStudentFee(clearTransport);
+        TeacherStudentFeeDto zeroTransport = feeService.updateTeacherStudentFee(clearTransport, defaultTeacherAuth);
         assertEquals(0, new BigDecimal("0.00").compareTo(zeroTransport.getTransportFee()));
         assertEquals(0, new BigDecimal("20000.00").compareTo(zeroTransport.getTotalFee()));
         assertEquals(0, new BigDecimal("10000.00").compareTo(zeroTransport.getTotalPaid()));
@@ -241,7 +265,7 @@ class FeeServiceTest {
 
         ResponseStatusException ex = assertThrows(
                 ResponseStatusException.class,
-                () -> feeService.updateTeacherStudentFee(negativeTransport)
+                () -> feeService.updateTeacherStudentFee(negativeTransport, defaultTeacherAuth)
         );
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
 
@@ -252,7 +276,7 @@ class FeeServiceTest {
                 false
         );
 
-        TeacherStudentFeeDto legacyResult = feeService.updateTeacherStudentFee(legacyRequest);
+        TeacherStudentFeeDto legacyResult = feeService.updateTeacherStudentFee(legacyRequest, defaultTeacherAuth);
         assertEquals(0, new BigDecimal("40000.00").compareTo(legacyResult.getTotalFee()));
         assertEquals(0, new BigDecimal("0.00").compareTo(legacyResult.getTransportFee()));
         assertEquals(0, new BigDecimal("15000.00").compareTo(legacyResult.getTotalPaid()));
@@ -283,7 +307,7 @@ class FeeServiceTest {
                 new BigDecimal("5000"),
                 null,
                 true
-        ));
+        ), defaultTeacherAuth);
         assertEquals(0, new BigDecimal("20000.00").compareTo(updated.getTuitionFee()));
         assertEquals(0, new BigDecimal("5000.00").compareTo(updated.getTransportFee()));
         assertEquals(0, new BigDecimal("25000.00").compareTo(updated.getTotalFee()));
@@ -296,6 +320,7 @@ class FeeServiceTest {
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new FeeController(feeService)).build();
 
         mockMvc.perform(put("/api/fees/teacher/update")
+                        .principal(defaultTeacherAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -313,13 +338,16 @@ class FeeServiceTest {
                 .andExpect(jsonPath("$.totalPaid").value(10000.00))
                 .andExpect(jsonPath("$.pendingAmount").value(15000.00));
 
-        mockMvc.perform(get("/api/fees/teacher/students").param("query", "6"))
+        mockMvc.perform(get("/api/fees/teacher/students")
+                        .principal(defaultTeacherAuth)
+                        .param("query", "6"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].transportFee").value(5000.00))
                 .andExpect(jsonPath("$[0].totalFee").value(25000.00))
                 .andExpect(jsonPath("$[0].eventName").value("Annual Day Celebration"));
 
         mockMvc.perform(put("/api/fees/teacher/update")
+                        .principal(defaultTeacherAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -619,5 +647,413 @@ class FeeServiceTest {
                 .andExpect(jsonPath("$[0].status").value("Success"))
                 .andExpect(jsonPath("$[1].paymentMethod").value("CASH"))
                 .andExpect(jsonPath("$[1].recordedBy").value("TCH001"));
+    }
+
+    @Test
+    void enforcesClassTeacherIsolationAndDynamicClassStudentCountsAcrossFeeEndpoints() throws Exception {
+        record DbStudentFixture(
+                Long studentId,
+                Long admissionId,
+                String idCardNumber,
+                String name,
+                String className,
+                String academicYear
+        ) {}
+
+        List<DbStudentFixture> dbStudents = new ArrayList<>(List.of(
+                new DbStudentFixture(1L, 101L, "6A01", "Aarav Rao", "6th Class - A", "2026-2027"),
+                new DbStudentFixture(2L, 102L, "6A02", "Bhavna Devi", "6th A", "2026-2027"),
+                new DbStudentFixture(3L, 103L, "6B01", "Charan Tej", "6th Class - B", "2026-2027"),
+                new DbStudentFixture(4L, 104L, "7B01", "Divya Sri", "7th Class - B", "2026-2027"),
+                new DbStudentFixture(5L, 105L, "8A01", "Eshan Verma", "8th A", "2026-2027")
+        ));
+
+        Teacher teacherA = new Teacher();
+        teacherA.setId(10L);
+        teacherA.setEmployeeCode("TCH_6A");
+        teacherA.setClassTeacherFor("6th Class - A");
+        teacherA.setActive(true);
+
+        Teacher teacherB = new Teacher();
+        teacherB.setId(11L);
+        teacherB.setEmployeeCode("TCH_7B");
+        teacherB.setClassTeacherFor("7th Class - B");
+        teacherB.setActive(true);
+
+        Teacher unassigned = new Teacher();
+        unassigned.setId(12L);
+        unassigned.setEmployeeCode("TCH_NONE");
+        unassigned.setClassTeacherFor("  ");
+        unassigned.setActive(true);
+
+        TeacherService scopedTeacherService = mock(TeacherService.class);
+        when(scopedTeacherService.getTeacherByEmployeeCode("TCH_6A")).thenReturn(teacherA);
+        when(scopedTeacherService.getTeacherByEmployeeCode("TCH_7B")).thenReturn(teacherB);
+        when(scopedTeacherService.getTeacherByEmployeeCode("TCH_NONE")).thenReturn(unassigned);
+
+        JdbcTemplate dynamicJdbc = new JdbcTemplate() {
+            @Override
+            public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args)
+                    throws DataAccessException {
+                if (sql.contains("SELECT DISTINCT TRIM(academic_year)")) {
+                    return List.of();
+                }
+
+                // Simulate COUNT(DISTINCT identity) GROUP BY class_name dynamically
+                if (sql.contains("COUNT(DISTINCT")) {
+                    Map<String, Set<String>> groupedIdentities = new LinkedHashMap<>();
+                    for (DbStudentFixture s : dbStudents) {
+                        String rawCls = s.className() != null ? s.className().trim() : "";
+                        String distinctIdentity = s.studentId() != null
+                                ? "S:" + s.studentId()
+                                : s.admissionId() != null
+                                    ? "A:" + s.admissionId()
+                                    : "C:" + s.idCardNumber().toLowerCase();
+                        groupedIdentities
+                                .computeIfAbsent(rawCls, k -> new LinkedHashSet<>())
+                                .add(distinctIdentity);
+                    }
+                    List<T> counts = new ArrayList<>();
+                    int idx = 0;
+                    for (Map.Entry<String, Set<String>> entry : groupedIdentities.entrySet()) {
+                        ResultSet rs = mock(ResultSet.class);
+                        try {
+                            when(rs.getString("raw_class_name")).thenReturn(entry.getKey());
+                            when(rs.getLong("student_count")).thenReturn((long) entry.getValue().size());
+                            counts.add(rowMapper.mapRow(rs, idx++));
+                        } catch (SQLException ex) {
+                            throw new RuntimeException(ex);
+                        }
+                    }
+                    return counts;
+                }
+
+                List<DbStudentFixture> matched = dbStudents.stream()
+                        .filter(s -> {
+                            if (args == null || args.length == 0) {
+                                return true;
+                            }
+                            for (Object arg : args) {
+                                if (arg instanceof Number n && (Long.valueOf(n.longValue()).equals(s.studentId())
+                                        || Long.valueOf(n.longValue()).equals(s.admissionId()))) {
+                                    return true;
+                                }
+                                if (arg instanceof String str && str.equalsIgnoreCase(s.idCardNumber())) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        })
+                        .toList();
+
+                List<T> rows = new ArrayList<>();
+                for (int i = 0; i < matched.size(); i++) {
+                    DbStudentFixture st = matched.get(i);
+                    ResultSet rs = mock(ResultSet.class);
+                    try {
+                        when(rs.getLong("student_id")).thenReturn(st.studentId());
+                        when(rs.getLong("admission_id")).thenReturn(st.admissionId());
+                        when(rs.getLong("fee_id")).thenReturn(0L);
+                        when(rs.wasNull()).thenReturn(false, false, true);
+                        when(rs.getString("id_card_number")).thenReturn(st.idCardNumber());
+                        when(rs.getString("student_name")).thenReturn(st.name());
+                        when(rs.getString("class_name")).thenReturn(st.className());
+                        when(rs.getString("academic_year")).thenReturn(st.academicYear());
+                        when(rs.getBigDecimal("tuition_fee")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getBigDecimal("transport_fee")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getBigDecimal("total_fee")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getBigDecimal("term_1_paid")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getBigDecimal("term_2_paid")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getBigDecimal("term_3_paid")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getBigDecimal("term_4_paid")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getString("event_name")).thenReturn(null);
+                        rows.add(rowMapper.mapRow(rs, i));
+                    } catch (SQLException ex) {
+                        throw new RuntimeException(ex);
+                    }
+                }
+                return rows;
+            }
+        };
+
+        FeeService scopedFeeService = new FeeService(
+                feeRepository, paymentRepository, dynamicJdbc, null, null, null, scopedTeacherService
+        );
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new FeeController(scopedFeeService)).build();
+
+        Authentication auth6A = new UsernamePasswordAuthenticationToken(
+                "TCH_6A", null, List.of(new SimpleGrantedAuthority("ROLE_TEACHER"))
+        );
+        Authentication auth7B = new UsernamePasswordAuthenticationToken(
+                "TCH_7B", null, List.of(new SimpleGrantedAuthority("ROLE_TEACHER"))
+        );
+        Authentication authNone = new UsernamePasswordAuthenticationToken(
+                "TCH_NONE", null, List.of(new SimpleGrantedAuthority("ROLE_TEACHER"))
+        );
+        Authentication adminAuth = new UsernamePasswordAuthenticationToken(
+                "ADMIN1", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
+        );
+
+        // 1. Teacher A sees ONLY 6th Class - Section A students (2 students), NOT 6th B or 7th B or 8th A
+        mockMvc.perform(get("/api/fees/teacher/students").principal(auth6A))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].studentId").value(1))
+                .andExpect(jsonPath("$[1].studentId").value(2));
+
+        // 2. Teacher B sees ONLY 7th Class - Section B student (1 student)
+        mockMvc.perform(get("/api/fees/teacher/students").principal(auth7B))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].studentId").value(4));
+
+        // 3. Teacher A cannot query/update Teacher B's student (7th Class - B) or 6th B via API parameters
+        mockMvc.perform(get("/api/fees/teacher/students").param("studentId", "4").principal(auth6A))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/fees/teacher/students").param("query", "6B01").principal(auth6A))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/fees/teacher/update")
+                        .principal(auth6A)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "studentId": "4",
+                                  "totalFee": 20000,
+                                  "amountPaid": 5000
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+
+        // 4. Unassigned teacher is blocked on student list, class counts, and update
+        mockMvc.perform(get("/api/fees/teacher/students").principal(authNone))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/fees/teacher/class-counts").principal(authNone))
+                .andExpect(status().isForbidden());
+
+        // 5. Dynamic class counts for Admin (across all classes) & Teacher A (only assigned class/section)
+        FeeClassCountsResponseDto adminCountsInitial = scopedFeeService.getClassStudentCounts(adminAuth, null);
+        assertEquals(5L, adminCountsInitial.totalStudents());
+        assertEquals(4, adminCountsInitial.classCounts().size());
+        assertEquals("6th Class - Section A", adminCountsInitial.classCounts().get(0).displayLabel());
+        assertEquals(2L, adminCountsInitial.classCounts().get(0).totalStudents());
+
+        mockMvc.perform(get("/api/fees/teacher/class-counts").principal(auth6A))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignedClassDisplay").value("6th Class - Section A"))
+                .andExpect(jsonPath("$.totalStudents").value(2))
+                .andExpect(jsonPath("$.classCounts.length()").value(1))
+                .andExpect(jsonPath("$.classCounts[0].totalStudents").value(2));
+
+        // 6. Adding a new student in 6th Class - A increases count (2 -> 3)
+        dbStudents.add(new DbStudentFixture(6L, 106L, "6A03", "Farhan Ali", "6th Class - Section A", "2026-2027"));
+        // Also simulate duplicate admission/row reference for student 1 -> must NOT inflate count
+        dbStudents.add(new DbStudentFixture(1L, 101L, "6A01", "Aarav Rao", "6th Class - A", "2026-2027"));
+
+        FeeClassCountsResponseDto countsAfterAddAndDup = scopedFeeService.getClassStudentCounts(auth6A, null);
+        assertEquals(3L, countsAfterAddAndDup.totalStudents());
+
+        // 7. Transferring student 6 from 6th Class - A to 7th Class - B updates BOTH old (3 -> 2) and new (1 -> 2) class counts
+        dbStudents.removeIf(s -> Long.valueOf(6L).equals(s.studentId()));
+        dbStudents.add(new DbStudentFixture(6L, 106L, "6A03", "Farhan Ali", "7th Class - B", "2026-2027"));
+        assertEquals(2L, scopedFeeService.getClassStudentCounts(auth6A, null).totalStudents());
+        assertEquals(2L, scopedFeeService.getClassStudentCounts(auth7B, null).totalStudents());
+
+        // 8. Deleting student 6 decreases 7th Class - B count (2 -> 1)
+        dbStudents.removeIf(s -> Long.valueOf(6L).equals(s.studentId()));
+        assertEquals(1L, scopedFeeService.getClassStudentCounts(auth7B, null).totalStudents());
+    }
+
+    @Test
+    void paginatesTeacherTuitionFeesBy5WithCombinedGenderAndSortingAndSearch() throws Exception {
+        record PagedStudentFixture(
+                Long studentId,
+                Long admissionId,
+                String idCardNumber,
+                String name,
+                String className,
+                String academicYear,
+                String gender,
+                BigDecimal totalFee,
+                BigDecimal term1Paid
+        ) {}
+
+        // 12 unique eligible students in 6th Class - A (6 Male, 5 Female, 1 missing gender) + 1 duplicate ID row + 2 students in 7th Class - B
+        List<PagedStudentFixture> dbRows = new ArrayList<>(List.of(
+                new PagedStudentFixture(15L, 215L, "6A15", "Zoya Khan", "6th Class - A", "2026-2027", "Female", new BigDecimal("24000"), new BigDecimal("6000")),
+                new PagedStudentFixture(3L, 203L, "6A03", "Aarav Sharma", "6th Class - A", "2026-2027", "Male", new BigDecimal("20000"), new BigDecimal("5000")),
+                new PagedStudentFixture(9L, 209L, "6A09", "Vikram Das", "6th Class - A", "2026-2027", "Male", new BigDecimal("18000"), BigDecimal.ZERO),
+                new PagedStudentFixture(1L, 201L, "6A01", "Meera Nair", "6th Class - A", "2026-2027", "Female", new BigDecimal("26000"), new BigDecimal("6500")),
+                new PagedStudentFixture(12L, 212L, "6A12", "Kabir Roy", "6th Class - A", "2026-2027", "Male", new BigDecimal("14000"), new BigDecimal("1000")),
+                new PagedStudentFixture(6L, 206L, "6A06", "Divya Menon", "6th Class - A", "2026-2027", "Female", new BigDecimal("22000"), new BigDecimal("5500")),
+                new PagedStudentFixture(18L, 218L, "6A18", "Rohan Gupta", "6th Class - A", "2026-2027", "Male", new BigDecimal("12000"), new BigDecimal("3000")),
+                new PagedStudentFixture(4L, 204L, "6A04", "Ananya Verma", "6th Class - A", "2026-2027", "Female", new BigDecimal("28000"), new BigDecimal("7000")),
+                new PagedStudentFixture(11L, 211L, "6A11", "Dev Patel", "6th Class - A", "2026-2027", "Male", new BigDecimal("16000"), BigDecimal.ZERO),
+                new PagedStudentFixture(7L, 207L, "6A07", "Sanya Bose", "6th Class - A", "2026-2027", "Female", new BigDecimal("10000"), BigDecimal.ZERO),
+                new PagedStudentFixture(20L, 220L, "6A20", "Bilal Ahmed", "6th Class - A", "2026-2027", "Male", new BigDecimal("30000"), new BigDecimal("7500")),
+                new PagedStudentFixture(8L, 208L, "6A08", "Kiran Unknown", "6th Class - A", "2026-2027", null, new BigDecimal("15000"), BigDecimal.ZERO),
+                // Duplicate row for student 3 -> must be deduplicated cleanly
+                new PagedStudentFixture(3L, 203L, "6A03", "Aarav Sharma", "6th Class - A", "2026-2027", "Male", new BigDecimal("20000"), new BigDecimal("5000")),
+                // Other class (excluded for TCH_6A)
+                new PagedStudentFixture(99L, 299L, "7B99", "Tarun 7B", "7th Class - B", "2026-2027", "Male", new BigDecimal("40000"), BigDecimal.ZERO)
+        ));
+
+        Teacher teacher6A = new Teacher();
+        teacher6A.setId(21L);
+        teacher6A.setEmployeeCode("TCH_6A");
+        teacher6A.setClassTeacherFor("6th Class - A");
+        teacher6A.setActive(true);
+
+        TeacherService pagedTeacherService = mock(TeacherService.class);
+        when(pagedTeacherService.getTeacherByEmployeeCode("TCH_6A")).thenReturn(teacher6A);
+
+        JdbcTemplate pagedJdbc = new JdbcTemplate() {
+            @Override
+            public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args) throws DataAccessException {
+                if (sql.contains("SELECT DISTINCT TRIM(academic_year)") || sql.contains("COUNT(DISTINCT")) {
+                    return List.of();
+                }
+                List<T> rows = new ArrayList<>();
+                for (int i = 0; i < dbRows.size(); i++) {
+                    PagedStudentFixture st = dbRows.get(i);
+                    ResultSet rs = mock(ResultSet.class);
+                    try {
+                        when(rs.getLong("student_id")).thenReturn(st.studentId());
+                        when(rs.getLong("admission_id")).thenReturn(st.admissionId());
+                        when(rs.getLong("fee_id")).thenReturn(st.studentId() * 10);
+                        when(rs.wasNull()).thenReturn(false, false, false);
+                        when(rs.getString("id_card_number")).thenReturn(st.idCardNumber());
+                        when(rs.getString("student_name")).thenReturn(st.name());
+                        when(rs.getString("class_name")).thenReturn(st.className());
+                        when(rs.getString("academic_year")).thenReturn(st.academicYear());
+                        when(rs.getBigDecimal("tuition_fee")).thenReturn(st.totalFee());
+                        when(rs.getBigDecimal("transport_fee")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getBigDecimal("total_fee")).thenReturn(st.totalFee());
+                        when(rs.getBigDecimal("term_1_paid")).thenReturn(st.term1Paid());
+                        when(rs.getBigDecimal("term_2_paid")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getBigDecimal("term_3_paid")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getBigDecimal("term_4_paid")).thenReturn(BigDecimal.ZERO);
+                        when(rs.getString("event_name")).thenReturn(null);
+                        when(rs.getString("gender")).thenReturn(st.gender());
+                        rows.add(rowMapper.mapRow(rs, i));
+                    } catch (SQLException ex) {
+                        throw new RuntimeException(ex);
+                    }
+                }
+                return rows;
+            }
+        };
+
+        FeeService pagedFeeService = new FeeService(
+                feeRepository, paymentRepository, pagedJdbc, null, null, null, pagedTeacherService
+        );
+
+        Authentication auth6A = new UsernamePasswordAuthenticationToken(
+                "TCH_6A", null, List.of(new SimpleGrantedAuthority("ROLE_TEACHER"))
+        );
+        Authentication adminAuth = new UsernamePasswordAuthenticationToken(
+                "ADMIN1", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
+        );
+
+        // 1. Default pagination: 5 students per page, 12 unique eligible students -> 3 pages (5, 5, 2), default FEE_DESC across ALL 12 before slicing
+        TeacherStudentFeePageResponseDto p1 = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "ALL", "FEE_DESC", null, 1, 5
+        );
+        TeacherStudentFeePageResponseDto p2 = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "ALL", "FEE_DESC", null, 2, 5
+        );
+        TeacherStudentFeePageResponseDto p3 = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "ALL", "FEE_DESC", null, 3, 5
+        );
+        assertEquals(12L, p1.totalRecords());
+        assertEquals(5, p1.pageSize());
+        assertEquals(3, p1.totalPages());
+        assertEquals(5, p1.records().size());
+        assertEquals(5, p2.records().size());
+        assertEquals(2, p3.records().size());
+        assertEquals(0, new BigDecimal("30000").compareTo(p1.records().get(0).getTotalFee()));
+        assertEquals(0, new BigDecimal("10000").compareTo(p3.records().get(1).getTotalFee()));
+
+        // Out-of-range page clamps cleanly to last valid page
+        TeacherStudentFeePageResponseDto pClamped = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "ALL", "FEE_DESC", null, 99, 5
+        );
+        assertEquals(3, pClamped.page());
+        assertEquals(2, pClamped.records().size());
+
+        // 2. Gender filter using database gender column ONLY (Boys = Male -> 6, Girls = Female -> 5; null excluded)
+        TeacherStudentFeePageResponseDto boysP1 = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "BOYS", "NAME_ASC", null, 1, 5
+        );
+        TeacherStudentFeePageResponseDto boysP2 = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "BOYS", "NAME_ASC", null, 2, 5
+        );
+        assertEquals(6L, boysP1.totalRecords());
+        assertEquals(2, boysP1.totalPages());
+        assertEquals(5, boysP1.records().size());
+        assertEquals(1, boysP2.records().size());
+        assertEquals("Aarav Sharma", boysP1.records().get(0).getStudentName());
+        assertEquals("Bilal Ahmed", boysP1.records().get(1).getStudentName());
+        assertEquals("Vikram Das", boysP2.records().get(0).getStudentName());
+        assertTrue(boysP1.records().stream().allMatch(r -> "Male".equalsIgnoreCase(r.getGender())));
+
+        TeacherStudentFeePageResponseDto girlsP1 = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "GIRLS", "NAME_DESC", null, 1, 5
+        );
+        assertEquals(5L, girlsP1.totalRecords());
+        assertEquals(1, girlsP1.totalPages());
+        assertEquals("Zoya Khan", girlsP1.records().get(0).getStudentName());
+        assertEquals("Ananya Verma", girlsP1.records().get(4).getStudentName());
+        assertTrue(girlsP1.records().stream().allMatch(r -> "Female".equalsIgnoreCase(r.getGender())));
+
+        // 3. Remaining sort options across entire matching dataset: FEE_ASC, ID_ASC, ID_DESC
+        TeacherStudentFeePageResponseDto feeAsc = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "ALL", "FEE_ASC", null, 1, 5
+        );
+        assertEquals(0, new BigDecimal("10000").compareTo(feeAsc.records().get(0).getTotalFee()));
+
+        TeacherStudentFeePageResponseDto idAsc = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "ALL", "ID_ASC", null, 1, 5
+        );
+        assertEquals(1L, idAsc.records().get(0).getStudentId());
+        assertEquals(3L, idAsc.records().get(1).getStudentId());
+
+        TeacherStudentFeePageResponseDto idDesc = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, null, "ALL", "ID_DESC", null, 1, 5
+        );
+        assertEquals(20L, idDesc.records().get(0).getStudentId());
+
+        // 4. Combined filter + search + gender + sort + pagination; Admin sees all classes (13 unique)
+        TeacherStudentFeePageResponseDto filteredStatusGirls = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, null, null, 1, "Fully Paid", "GIRLS", "FEE_ASC", null, 1, 5
+        );
+        assertEquals(4L, filteredStatusGirls.totalRecords());
+        assertEquals("Divya Menon", filteredStatusGirls.records().get(0).getStudentName());
+
+        TeacherStudentFeePageResponseDto searchBoys = pagedFeeService.getTeacherStudentFeePage(
+                auth6A, "Sharma", null, 1, null, "BOYS", "ID_ASC", null, 1, 5
+        );
+        assertEquals(1L, searchBoys.totalRecords());
+        assertEquals("Aarav Sharma", searchBoys.records().get(0).getStudentName());
+
+        TeacherStudentFeePageResponseDto adminPage = pagedFeeService.getTeacherStudentFeePage(
+                adminAuth, null, "All Classes", 1, null, "ALL", "ID_DESC", null, 1, 5
+        );
+        assertEquals(13L, adminPage.totalRecords());
+        assertEquals(99L, adminPage.records().get(0).getStudentId());
+
+        // 5. MockMvc HTTP verification for /api/fees/teacher/students/page
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new FeeController(pagedFeeService)).build();
+        mockMvc.perform(get("/api/fees/teacher/students/page")
+                        .param("gender", "BOYS")
+                        .param("sortBy", "NAME_ASC")
+                        .param("page", "1")
+                        .param("size", "5")
+                        .principal(auth6A))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalRecords").value(6))
+                .andExpect(jsonPath("$.pageSize").value(5))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.records.length()").value(5))
+                .andExpect(jsonPath("$.records[0].studentName").value("Aarav Sharma"));
     }
 }

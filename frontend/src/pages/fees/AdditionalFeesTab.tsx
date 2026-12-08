@@ -53,7 +53,7 @@ type SummaryCardFilter = "ALL" | "FULLY_PAID" | "NOT_PAID";
 const SUMMARY_CARD_HEADINGS: Record<SummaryCardFilter, string> = {
   ALL: "All Students",
   FULLY_PAID: "Fully Paid Students",
-  NOT_PAID: "Not Paid Students",
+  NOT_PAID: "Pending Students",
 };
 
 interface AdditionalFeesTabProps {
@@ -83,6 +83,7 @@ export default function AdditionalFeesTab({
   const [summary, setSummary] = useState<AdditionalFeeSummary>({
     totalStudents: 0,
     fullyPaidStudents: 0,
+    pendingStudents: 0,
     notPaidStudents: 0,
   });
   const [totalRecords, setTotalRecords] = useState(0);
@@ -118,7 +119,7 @@ export default function AdditionalFeesTab({
           cardFilter === "FULLY_PAID"
             ? "Fully Paid"
             : cardFilter === "NOT_PAID"
-              ? "Not Paid"
+              ? "Pending"
               : undefined;
 
         const res = await getAdditionalFees({
@@ -132,6 +133,7 @@ export default function AdditionalFeesTab({
           res.summary || {
             totalStudents: 0,
             fullyPaidStudents: 0,
+            pendingStudents: 0,
             notPaidStudents: 0,
           }
         );
@@ -585,8 +587,8 @@ export default function AdditionalFeesTab({
             aria-pressed={selectedCard === "NOT_PAID"}
             onClick={() => handleSelectCard("NOT_PAID")}
           >
-            <span>Not Paid Students</span>
-            <strong>{summary.notPaidStudents}</strong>
+            <span>Pending Students</span>
+            <strong>{summary.pendingStudents ?? summary.notPaidStudents ?? 0}</strong>
           </button>
         </div>
 
